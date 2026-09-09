@@ -15,6 +15,7 @@ import type {
   BuilderProject,
   RentalDistribution,
   ProjectDetailsResponse,
+  ReraProperty,
 } from '@/types';
 
 const api = axios.create({
@@ -58,7 +59,13 @@ export const propertiesAPI = {
 
   add: (data: Record<string, unknown>) =>
     api.post<{ message: string; property_id: number }>('/properties/add', data),
+
+  searchRera: (query?: string) =>
+    api.get<{ count: number; rera_properties: ReraProperty[] }>('/properties/rera/search', {
+      params: { query }
+    }),
 };
+
 
 // ── Investments ────────────────────────────────────
 export const investmentsAPI = {
@@ -143,7 +150,7 @@ export const builderAPI = {
   completeMilestone: (milestone_id: number) =>
     api.patch<{ message: string; milestone: any }>(`/builder/milestone/${milestone_id}/complete`),
 
-  addProjectUpdate: (project_id: number, data: { title: string; description: string; photos_count?: number }) =>
+  addProjectUpdate: (project_id: number, data: { title: string; description: string; photos_count?: number; photos?: string[] }) =>
     api.post(`/builder/project/${project_id}/update`, data),
 
   deleteDocument: (document_id: number) =>

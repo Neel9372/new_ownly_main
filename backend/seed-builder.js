@@ -17,10 +17,11 @@ const pool = require("./db");
 
 async function seedBuilder() {
   const email = "builder@ownly.in";
-  const password = "Builder@123";
+  const password = "Builder@1234";
   const fname = "Ownly";
   const lname = "Builder";
   const role = "BUILDER";
+
 
   try {
     // Check if builder already exists

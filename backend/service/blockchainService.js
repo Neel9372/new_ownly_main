@@ -22,8 +22,9 @@ const OwnlyTokenABI = require("../contracts/OwnlyToken.json").abi;
 
 // ─── Provider & Wallet Setup ─────────────────────────────
 const provider = new ethers.JsonRpcProvider(
-  process.env.AMOY_RPC_URL || "https://rpc-amoy.polygon.technology"
+  process.env.AMOY_RPC_URL || "https://polygon-amoy.drpc.org"
 );
+
 
 // Fallback to a random private key if not set in .env (to prevent server crash on startup)
 const privateKey = process.env.AMOY_PRIVATE_KEY || ethers.Wallet.createRandom().privateKey;

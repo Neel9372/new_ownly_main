@@ -1,5 +1,6 @@
 const db = require("../db");
 const { createPropertyOnChain } = require("../service/blockchainService");
+const { searchReraProperties } = require("../service/reraService");
 
 // Add new property (Admin only)
 exports.addProperty = async (req, res) => {
@@ -139,12 +140,23 @@ exports.getPropertyById = async (req, res) => {
       return res.status(404).json({ error: "Property not found" });
     }
 
+    const prop = property.rows[0];
+    let updates = [];
+    if (prop.builder_project_id) {
+      const updatesResult = await db.query(
+        `SELECT * FROM project_updates WHERE project_id = $1 ORDER BY created_at DESC`,
+        [prop.builder_project_id]
+      );
+      updates = updatesResult.rows;
+    }
+
     res.json({
-      property: property.rows[0],
+      property: prop,
       financials: financials.rows[0],
       funding: funding.rows[0],
       leasing: leasing.rows[0],
       media: media.rows[0],
+      updates: updates,
     });
 
   } catch (err) {
@@ -164,3 +176,15 @@ exports.deleteProperty = async (req, res) => {
     res.status(500).json({ error: "Failed to delete property" });
   }
 };
+
+// SEARCH RERA PROPERTIES (Admin only)
+exports.searchReraProperties = async (req, res) => {
+  try {
+    const searchQuery = req.query.query || req.query.q || "";
+    const results = searchReraProperties(searchQuery);
+    res.json({ count: results.length, rera_properties: results });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to fetch RERA properties" });
+  }
+};

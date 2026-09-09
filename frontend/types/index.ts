@@ -142,6 +142,7 @@ export interface PropertyDetail {
   funding: PropertyFunding;
   leasing: PropertyLeasing;
   media: PropertyMedia;
+  updates?: ProjectUpdate[];
 }
 
 // ── Builder Projects ───────────────────────────────
@@ -316,6 +317,7 @@ export interface ProjectUpdate {
   title: string;
   description: string;
   photos_count: number;
+  photos?: string[];
   created_at: string;
 }
 
@@ -325,3 +327,33 @@ export interface ProjectDetailsResponse {
   documents: ProjectDocument[];
   updates: ProjectUpdate[];
 }
+
+export interface ReraProperty {
+  rera_id: string;
+  title: string;
+  developer: string;
+  location: string;
+  property_type: string;
+  size_sqft: number;
+  building_age: number;
+  total_floors: number;
+  amenities: string;
+  property_price: number;
+  transaction_costs: number;
+  gross_yield: number;
+  net_yield: number;
+  annual_appreciation: number;
+  predicted_roi: number;
+  total_tokens: number;
+  token_price: number;
+  funding_closing_date: string;
+  leasing_strategy: string;
+  occupancy_rate: number;
+  projected_annual_rent: number;
+  image_url: string;
+  investment_tag: string;
+  rera_status: string;
+  completion_date?: string;
+  land_area_acres?: number;
+}
+

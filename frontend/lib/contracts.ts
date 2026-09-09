@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════
    OWNLY — Contract Integration
    ═══════════════════════════════════════════════════ */
-import { Contract, JsonRpcSigner, JsonRpcProvider, parseEther } from 'ethers';
+import { Contract, JsonRpcSigner, Interface, parseEther } from 'ethers';
 import { CONTRACT_ADDRESSES } from './constants';
 
 // Minimal ABI for OwnlyProperty functions used by the frontend
@@ -16,6 +16,8 @@ const OWNLY_PROPERTY_ABI = [
   'function rentPerTokenClaimed(uint256 propertyId, address investor) view returns (uint256)',
 ];
 
+const propertyInterface = new Interface(OWNLY_PROPERTY_ABI);
+
 export function getPropertyContract(signer: JsonRpcSigner) {
   return new Contract(
     CONTRACT_ADDRESSES.OwnlyProperty,
@@ -26,7 +28,7 @@ export function getPropertyContract(signer: JsonRpcSigner) {
 
 /**
  * Invest on-chain by sending MATIC to the smart contract.
- * Uses on-chain property ID directly if available (from DB), otherwise falls back to linear scan.
+ * Sends direct transaction payload to MetaMask without extra RPC block polling.
  */
 export async function investOnChain(
   signer: JsonRpcSigner,
@@ -34,31 +36,25 @@ export async function investOnChain(
   amountInEth: string,
   onChainPropertyId?: number | null
 ) {
-  const contract = getPropertyContract(signer);
+  const onChainId = onChainPropertyId || 0;
 
-  let onChainId = onChainPropertyId || 0;
-
-  // Fallback: scan on-chain if on-chain ID wasn't provided by the backend
-  if (onChainId === 0) {
-    const count = await contract.propertyCount();
-    for (let i = 1; i <= count; i++) {
-      const prop = await contract.properties(i);
-      if (Number(prop.dbPropertyId) === Number(dbPropertyId)) {
-        onChainId = i;
-        break;
-      }
-    }
+  if (!onChainId) {
+    throw new Error('Property on-chain ID not found.');
   }
 
-  if (onChainId === 0) {
-    throw new Error('Property not found on the blockchain. It may still be deploying.');
-  }
+  const encodedData = propertyInterface.encodeFunctionData('invest', [onChainId]);
 
-  const tx = await contract.invest(onChainId, {
+  // Send transaction payload directly to MetaMask with 30 Gwei tip cap (above Amoy 25 Gwei requirement)
+  const tx = await signer.sendTransaction({
+    to: CONTRACT_ADDRESSES.OwnlyProperty,
+    data: encodedData,
     value: parseEther(amountInEth),
-    // Amoy testnet has erratic gas estimation; force 30 Gwei to ensure transaction acceptance
-    gasPrice: parseEther("0.00000003"), // 30 Gwei 
+    gasLimit: 300000,
+    maxPriorityFeePerGas: parseEther("0.000000030"), // 30 Gwei (> 25 Gwei min required)
+    maxFeePerGas: parseEther("0.000000045"),         // 45 Gwei max fee
   });
+
+
   const receipt = await tx.wait();
   return receipt;
 }

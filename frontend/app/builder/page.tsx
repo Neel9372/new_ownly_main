@@ -75,6 +75,7 @@ export default function BuilderPage() {
   const [updateTitle, setUpdateTitle] = useState('');
   const [updateDesc, setUpdateDesc] = useState('');
   const [photosCount, setPhotosCount] = useState(0);
+  const [uploadedPhotos, setUploadedPhotos] = useState<string[]>([]);
 
   // Submissions state
   const [submitting, setSubmitting] = useState(false);
@@ -255,6 +256,33 @@ export default function BuilderPage() {
     }
   };
 
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!e.target.files) return;
+    const files = Array.from(e.target.files);
+    
+    files.forEach(file => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        if (typeof reader.result === 'string') {
+          setUploadedPhotos(prev => {
+            const next = [...prev, reader.result as string];
+            setPhotosCount(next.length);
+            return next;
+          });
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const removePhoto = (index: number) => {
+    setUploadedPhotos(prev => {
+      const next = prev.filter((_, i) => i !== index);
+      setPhotosCount(next.length);
+      return next;
+    });
+  };
+
   const handlePostUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedProjectId) return;
@@ -265,12 +293,14 @@ export default function BuilderPage() {
       await builderAPI.addProjectUpdate(selectedProjectId, {
         title: updateTitle,
         description: updateDesc,
-        photos_count: photosCount
+        photos_count: photosCount,
+        photos: uploadedPhotos
       });
       await fetchProjectDetails(selectedProjectId);
       setUpdateTitle('');
       setUpdateDesc('');
       setPhotosCount(0);
+      setUploadedPhotos([]);
     } catch (err: any) {
       console.error(err);
       setError(err.response?.data?.error || 'Failed to publish site update.');
@@ -642,19 +672,40 @@ export default function BuilderPage() {
                     value={updateDesc}
                     onChange={(e) => setUpdateDesc(e.target.value)}
                   />
+                  {uploadedPhotos.length > 0 && (
+                    <div className="flex flex-wrap gap-3 mb-4">
+                      {uploadedPhotos.map((photo, idx) => (
+                        <div key={idx} className="relative w-16 h-16 rounded overflow-hidden border border-[var(--border-card)] bg-[var(--bg-input)]">
+                          <img src={photo} alt="Upload preview" className="w-full h-full object-cover" />
+                          <button
+                            type="button"
+                            onClick={() => removePhoto(idx)}
+                            className="absolute top-0.5 right-0.5 bg-red-600 hover:bg-red-700 text-white rounded-full w-4 h-4 flex items-center justify-center text-[9px] font-bold p-0 border-none cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                     <div className="flex gap-3 items-center">
-                      <label className="text-xs text-[var(--text-secondary)] flex items-center gap-2 cursor-pointer bg-[var(--bg-input)] px-3 py-1.5 rounded hover:text-white border border-[var(--border-card)]">
+                      <label htmlFor="photo-upload-input" className="text-xs text-[var(--text-secondary)] flex items-center gap-2 cursor-pointer bg-[var(--bg-input)] px-3 py-1.5 rounded hover:text-white border border-[var(--border-card)]">
                         <Camera size={14} /> 
-                        <span>Photos Count:</span>
-                        <input 
-                          type="number" 
-                          min={0}
-                          value={photosCount}
-                          onChange={e => setPhotosCount(Math.max(0, parseInt(e.target.value) || 0))}
-                          className="bg-transparent text-white border-none w-10 text-center font-bold focus:outline-none"
-                        />
+                        <span>Upload Photos</span>
                       </label>
+                      <input 
+                        type="file" 
+                        multiple 
+                        accept="image/*" 
+                        onChange={handlePhotoUpload} 
+                        className="hidden" 
+                        id="photo-upload-input" 
+                      />
+                      <span className="text-xs text-[var(--text-muted)]">
+                        {uploadedPhotos.length} photos selected
+                      </span>
                     </div>
                     <GoldButton type="submit" className="!py-2 !px-6 w-full sm:w-auto text-sm" disabled={submitting}>
                       Publish to investors
@@ -682,8 +733,29 @@ export default function BuilderPage() {
                         </div>
                         <h4 className="font-heading font-semibold text-lg text-white mb-2">{post.title}</h4>
                         <p className="text-sm text-[var(--text-secondary)] leading-relaxed mb-4">{post.description}</p>
-                        {Number(post.photos_count) > 0 && (
-                          <div className="inline-flex items-center gap-2 text-xs text-[var(--text-muted)] border border-[var(--border-card)] rounded px-3 py-1">
+                        
+                        {post.photos && Array.isArray(post.photos) && post.photos.length > 0 && (
+                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 mb-4">
+                            {post.photos.map((photoSrc, idx) => (
+                              <a 
+                                key={idx} 
+                                href={photoSrc} 
+                                target="_blank" 
+                                rel="noreferrer" 
+                                className="relative group aspect-square rounded overflow-hidden border border-[var(--border-card)]"
+                              >
+                                <img 
+                                  src={photoSrc} 
+                                  alt={`Update Photo ${idx + 1}`} 
+                                  className="w-full h-full object-cover transition-transform group-hover:scale-105" 
+                                />
+                              </a>
+                            ))}
+                          </div>
+                        )}
+
+                        {Number(post.photos_count) > 0 && (!post.photos || post.photos.length === 0) && (
+                          <div className="inline-flex items-center gap-2 text-xs text-[var(--text-muted)] border border-[var(--border-card)] rounded px-3 py-1 mb-4">
                             <Camera size={12} /> {post.photos_count} photos attached
                           </div>
                         )}

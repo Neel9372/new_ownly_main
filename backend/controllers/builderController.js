@@ -458,7 +458,7 @@ exports.addProjectUpdate = async (req, res) => {
   try {
     const builder_id = req.user.id;
     const { project_id } = req.params;
-    const { title, description, photos_count } = req.body;
+    const { title, description, photos_count, photos } = req.body;
 
     if (!title || !description) {
       return res.status(400).json({ error: "Title and description are required" });
@@ -481,11 +481,13 @@ exports.addProjectUpdate = async (req, res) => {
     const user = userCheck.rows[0];
     const authorName = user.company_name || `${user.fname} ${user.lname}`;
 
+    const photosJson = photos && Array.isArray(photos) ? JSON.stringify(photos) : '[]';
+
     const result = await db.query(
-      `INSERT INTO project_updates (project_id, author, title, description, photos_count)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO project_updates (project_id, author, title, description, photos_count, photos)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING *`,
-      [project_id, authorName, title, description, photos_count || 0]
+      [project_id, authorName, title, description, photos_count || 0, photosJson]
     );
 
     res.json({

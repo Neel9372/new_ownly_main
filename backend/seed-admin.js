@@ -25,10 +25,11 @@ const pool = new Pool({
 
 async function seedAdmin() {
   const email = "admin@ownly.in";
-  const password = "Admin@123";
+  const password = "Admin@1234";
   const fname = "Ownly";
   const lname = "Admin";
   const role = "ADMIN";
+
 
   try {
     // Check if admin already exists

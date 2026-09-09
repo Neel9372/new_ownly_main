@@ -108,6 +108,14 @@ exports.connectWallet = async (req, res) => {
       return res.status(400).json({ error: "Wallet address required" });
     }
 
+    // Unlink wallet address from any previous account if present
+    await db.query(
+      `UPDATE users 
+       SET wallet_address = NULL, wallet_status = 'NOT_CONNECTED'
+       WHERE wallet_address = $1 AND id != $2`,
+      [wallet_address, user_id]
+    );
+
     const result = await db.query(
       `UPDATE users 
        SET wallet_address = $1, wallet_status = 'CONNECTED'
@@ -123,12 +131,10 @@ exports.connectWallet = async (req, res) => {
 
   } catch (err) {
     console.error(err);
-    if (err.code === "23505") {
-      return res.status(400).json({ error: "Wallet already linked to another account" });
-    }
     res.status(500).json({ error: "Wallet connection failed" });
   }
 };
+
 
 // GET CURRENT USER
 exports.getMe = async (req, res) => {

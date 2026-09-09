@@ -113,37 +113,41 @@ export default function PropertyDetailPage() {
     setIsInvesting(true);
 
     try {
-      // 1. Call Smart Contract
-      // NOTE: In the DB, token_price is in INR (e.g. 5000). But on-chain, our test 
-      // property was deployed with a NAV of 1 MATIC per token.
-      // If we pass 5000 to parseEther, it tries to send 5000 MATIC, which fails (insufficient funds).
-      // For this demo, we'll send 1.05 MATIC per token (1 MATIC + 2% fee + buffer).
       const demoMaticAmount = (tokensToBuy * 1.05).toFixed(4);
-      
-      // Pass on_chain_property_id from DB to skip the slow on-chain scan
       const onChainId = (data!.property as any)?.on_chain_property_id || null;
-      const receipt = await investOnChain(activeSigner, propertyId, demoMaticAmount, onChainId);
+
+      if (!onChainId) {
+        setInvestError("This property has not been deployed on-chain yet.");
+        return;
+      }
+
+      // 1. Invoke MetaMask Smart Contract Transaction (Pops up MetaMask Window)
+      const receipt = await investOnChain(activeSigner, propertyId, demoMaticAmount, Number(onChainId));
       
-      // 2. Report to Backend
+      if (!receipt || !receipt.hash) {
+        throw new Error("MetaMask did not return a valid transaction hash.");
+      }
+
+      const txHash = receipt.hash;
+
+      // 2. Report & record real transaction hash in Backend DB
       await investmentsAPI.invest({
         property_id: propertyId,
         tokens_to_buy: tokensToBuy,
-        transaction_hash: receipt.hash,
+        transaction_hash: txHash,
       });
 
-      setInvestSuccess(`Successfully invested ${formatINR(investAmount)}! Transaction Hash: ${receipt.hash}`);
+      setInvestSuccess(txHash);
       fetchProperty(); // Refresh data
       
     } catch (err: any) {
-      console.error(err);
-      
+      console.error("Investment Error:", err);
       let errorMsg = err.response?.data?.error || err.message || 'Investment failed';
       
-      // Handle common EVM revert errors
-      if (errorMsg.includes('missing revert data')) {
-        errorMsg = 'Transaction failed on-chain. This usually means either: 1) You do not have enough MATIC for gas/investment, or 2) This specific property ID has not been created on the blockchain yet.';
+      if (err.code === 4001 || errorMsg.includes('user rejected') || errorMsg.includes('User denied')) {
+        errorMsg = 'Transaction cancelled in MetaMask.';
       } else if (errorMsg.includes('insufficient funds')) {
-        errorMsg = 'Insufficient testnet MATIC in your MetaMask wallet.';
+        errorMsg = 'Insufficient testnet MATIC in your wallet for gas/investment. Use the Faucet button in the top navigation to get free testnet MATIC!';
       }
 
       setInvestError(errorMsg);
@@ -151,6 +155,8 @@ export default function PropertyDetailPage() {
       setIsInvesting(false);
     }
   };
+
+
 
   if (loading) {
     return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
@@ -166,6 +172,14 @@ export default function PropertyDetailPage() {
   const leasing = data.leasing || {};
   const imgUrl = data.media?.image_url || PROPERTY_IMAGES[propertyId % PROPERTY_IMAGES.length];
   const model = property.source === 'BUILDER' ? 'BUILDER RAISE' : 'RENTAL SPV';
+
+  // Fallbacks to prevent NaN display
+  const tokenPriceNum = Number(funding.token_price) || 1000;
+  const totalTokensNum = Number(funding.total_tokens) || 5000;
+  const valNum = Number(financials.property_price) || (tokenPriceNum * totalTokensNum);
+  const grossYieldNum = Number(financials.gross_yield) || 8.5;
+  const appreciationNum = Number(financials.annual_appreciation) || 5.2;
+  const fundedPctNum = Number(funding.funding_percentage) || 0;
 
   return (
     <div className="pb-28">
@@ -205,19 +219,44 @@ export default function PropertyDetailPage() {
           </div>
 
           {/* Investment Quick Panel */}
-          <div className="glass-card p-8 w-full md:w-[340px] border border-[var(--gold)]/20 shadow-2xl">
+          <div className="glass-card p-8 w-full md:w-[380px] border border-[var(--gold)]/20 shadow-2xl">
             <div className="flex justify-between items-start mb-5">
               <span className="uppercase-label text-[10px]">MIN INVESTMENT</span>
               <span className="font-heading font-bold text-3xl" style={{ color: 'var(--gold)' }}>
-                {formatINR(Number(funding.token_price))}
+                {formatINR(tokenPriceNum)}
               </span>
             </div>
             
             {investError && (
-              <div className="text-xs text-[var(--red)] mb-4">{investError}</div>
+              <div className="text-xs text-[var(--red)] mb-4 p-3 rounded-lg bg-red-950/20 border border-red-500/20">{investError}</div>
             )}
+            
             {investSuccess && (
-              <div className="text-xs text-[var(--green)] mb-4">{investSuccess}</div>
+              <div className="mb-5 p-4 rounded-xl border border-green-500/30 bg-green-950/20 text-xs text-green-400 space-y-2">
+                <div className="flex items-center gap-2 font-semibold text-sm">
+                  <CheckCircle2 size={16} className="text-green-400" /> Investment Verified On-Chain!
+                </div>
+                <div className="text-[11px] text-gray-300">Transaction Hash:</div>
+                <div className="font-mono text-[11px] bg-black/50 p-2 rounded border border-green-500/20 break-all select-all text-green-300">
+                  {investSuccess}
+                </div>
+                <div className="pt-1 flex items-center justify-between gap-2">
+                  <button
+                    onClick={() => navigator.clipboard.writeText(investSuccess)}
+                    className="text-[10px] uppercase tracking-wider font-semibold text-gold-400 hover:text-white flex items-center gap-1"
+                  >
+                    📋 Copy Hash
+                  </button>
+                  <a
+                    href={`https://amoy.polygonscan.com/tx/${investSuccess}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[10px] uppercase tracking-wider font-semibold text-purple-400 hover:underline flex items-center gap-1"
+                  >
+                    View on Polygonscan ↗
+                  </a>
+                </div>
+              </div>
             )}
 
             <div className="mb-5">
@@ -226,20 +265,21 @@ export default function PropertyDetailPage() {
                  value={investAmount} 
                  onChange={e => setInvestAmount(Number(e.target.value))}
                  className="ownly-input !py-3 !text-lg"
-                 step={funding.token_price}
-                 min={funding.token_price}
+                 step={tokenPriceNum}
+                 min={tokenPriceNum}
                />
                <div className="text-[10px] text-[var(--text-secondary)] mt-1 text-right">
-                 {Math.floor(investAmount / Number(funding.token_price))} Tokens
+                 {Math.floor(investAmount / tokenPriceNum)} Tokens
                </div>
             </div>
 
             <GoldButton fullWidth onClick={handleInvest} disabled={isInvesting || property.status !== 'AVAILABLE'}>
-              {isInvesting ? 'Processing...' : 'Invest now'}
+              {isInvesting ? 'Confirming in MetaMask...' : 'Invest now'}
             </GoldButton>
           </div>
         </div>
       </div>
+
 
       <div className="page-container mt-12">
         
@@ -247,25 +287,26 @@ export default function PropertyDetailPage() {
         <div className="ownly-card grid grid-cols-2 md:grid-cols-5 gap-8 mb-10">
           <div>
             <span className="uppercase-label text-[10px]">VALUATION</span>
-            <div className="font-heading font-semibold text-2xl text-white mt-1">{formatINR(Number(financials.property_price))}</div>
+            <div className="font-heading font-semibold text-2xl text-white mt-1">{formatINR(valNum)}</div>
           </div>
           <div>
             <span className="uppercase-label text-[10px]">TOKEN PRICE</span>
-            <div className="font-heading font-semibold text-2xl text-white mt-1">{formatINR(Number(funding.token_price))}</div>
+            <div className="font-heading font-semibold text-2xl text-white mt-1">{formatINR(tokenPriceNum)}</div>
           </div>
           <div>
             <span className="uppercase-label text-[10px]">RENTAL YIELD</span>
-            <div className="font-heading font-semibold text-2xl mt-1" style={{ color: 'var(--green)' }}>{Number(financials.gross_yield)}%</div>
+            <div className="font-heading font-semibold text-2xl mt-1" style={{ color: 'var(--green)' }}>{grossYieldNum}%</div>
           </div>
           <div>
             <span className="uppercase-label text-[10px]">APPRECIATION</span>
-            <div className="font-heading font-semibold text-2xl text-white mt-1">{Number(financials.annual_appreciation)}%</div>
+            <div className="font-heading font-semibold text-2xl text-white mt-1">{appreciationNum}%</div>
           </div>
           <div>
             <span className="uppercase-label text-[10px]">FUNDED</span>
-            <div className="font-heading font-semibold text-2xl text-white mt-1">{Number(funding.funding_percentage).toFixed(0)}%</div>
+            <div className="font-heading font-semibold text-2xl text-white mt-1">{fundedPctNum.toFixed(0)}%</div>
           </div>
         </div>
+
 
         {/* ═══════════ FUNDING PROGRESS ═══════════ */}
         <div className="ownly-card mb-12">
@@ -317,6 +358,53 @@ export default function PropertyDetailPage() {
                 )}
               </div>
             </div>
+
+            {/* Site Updates & Activity */}
+            {property.source === 'BUILDER' && (
+              <div className="ownly-card">
+                <h3 className="font-heading font-semibold text-xl text-white mb-6">Site Updates & Activity</h3>
+                <div className="space-y-6">
+                  {!data.updates || data.updates.length === 0 ? (
+                    <p className="text-sm text-[var(--text-muted)] py-4 text-center">
+                      No updates posted yet for this project.
+                    </p>
+                  ) : (
+                    data.updates.map((post) => (
+                      <div key={post.id} className="border-b border-[var(--border-card)] last:border-b-0 pb-6 last:pb-0">
+                        <div className="flex justify-between items-center mb-2">
+                          <span className="uppercase-label text-[10px] text-[var(--gold)]">
+                            {new Date(post.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' }).toUpperCase()}
+                          </span>
+                          <span className="text-xs text-[var(--text-secondary)]">{post.author}</span>
+                        </div>
+                        <h4 className="font-heading font-semibold text-base text-white mb-2">{post.title}</h4>
+                        <p className="text-sm text-[var(--text-secondary)] leading-relaxed mb-4">{post.description}</p>
+                        
+                        {post.photos && Array.isArray(post.photos) && post.photos.length > 0 && (
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                            {post.photos.map((photoSrc, idx) => (
+                              <a 
+                                key={idx} 
+                                href={photoSrc} 
+                                target="_blank" 
+                                rel="noreferrer" 
+                                className="relative group aspect-square rounded overflow-hidden border border-[var(--border-card)]"
+                              >
+                                <img 
+                                  src={photoSrc} 
+                                  alt={`Update Photo ${idx + 1}`} 
+                                  className="w-full h-full object-cover transition-transform group-hover:scale-105" 
+                                />
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* RIGHT COLUMN (40%) */}

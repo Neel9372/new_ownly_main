@@ -1,20 +1,22 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { propertiesAPI, adminAPI, rentalAPI } from '@/lib/api';
+import { propertiesAPI, adminAPI } from '@/lib/api';
 import Badge from '@/components/Badge';
 import ProgressBar from '@/components/ProgressBar';
 import { formatINR } from '@/lib/constants';
-import { Building2, Plus, Trash2, Eye, Search, X } from 'lucide-react';
-import type { PropertyListing } from '@/types';
+import { Building2, Plus, Trash2, Search, X, Globe, ShieldCheck, Sparkles, CheckCircle2, ArrowRight } from 'lucide-react';
+import type { PropertyListing, ReraProperty } from '@/types';
 
 export default function PropertiesSection() {
   const [properties, setProperties] = useState<PropertyListing[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showReraSection, setShowReraSection] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
 
+  // Manual Form State
   const [form, setForm] = useState({
     title: '', property_type: 'Residential', location: '', developer: '',
     size_sqft: '', building_age: '', total_floors: '', amenities: '', rera_id: '',
@@ -26,12 +28,50 @@ export default function PropertiesSection() {
   });
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => { fetchProperties(); }, []);
+  // RERA Search State
+  const [reraQuery, setReraQuery] = useState('');
+  const [reraResults, setReraResults] = useState<ReraProperty[]>([]);
+  const [loadingRera, setLoadingRera] = useState(false);
+  const [selectedReraProp, setSelectedReraProp] = useState<ReraProperty | null>(null);
+  const [importSuccessMsg, setImportSuccessMsg] = useState<string | null>(null);
+
+  useEffect(() => { 
+    fetchProperties(); 
+  }, []);
 
   const fetchProperties = async () => {
-    try { const res = await propertiesAPI.getAll(); setProperties(res.data.properties || []); }
-    catch { setProperties([]); }
-    finally { setLoading(false); }
+    try { 
+      const res = await propertiesAPI.getAll(); 
+      setProperties(res.data.properties || []); 
+    } catch { 
+      setProperties([]); 
+    } finally { 
+      setLoading(false); 
+    }
+  };
+
+  const handleFetchRera = async (queryToSearch = reraQuery) => {
+    setLoadingRera(true);
+    try {
+      const res = await propertiesAPI.searchRera(queryToSearch);
+      setReraResults(res.data.rera_properties || []);
+    } catch (e) {
+      console.error(e);
+      setReraResults([]);
+    } finally {
+      setLoadingRera(false);
+    }
+  };
+
+  const handleOpenReraSection = () => {
+    setShowReraSection(true);
+    setShowAddForm(false);
+    handleFetchRera('');
+  };
+
+  const handleOpenManualForm = () => {
+    setShowAddForm(true);
+    setShowReraSection(false);
   };
 
   const handleAdd = async (e: React.FormEvent) => {
@@ -68,39 +108,218 @@ export default function PropertiesSection() {
       });
       setShowAddForm(false);
       fetchProperties();
-    } catch (e) { console.error(e); }
-    finally { setSubmitting(false); }
+    } catch (e) { 
+      console.error(e); 
+    } finally { 
+      setSubmitting(false); 
+    }
+  };
+
+  const handleImportRera = async (reraProp: ReraProperty) => {
+    setSubmitting(true);
+    try {
+      await propertiesAPI.add({
+        title: reraProp.title,
+        property_type: reraProp.property_type || 'Residential',
+        status: 'AVAILABLE',
+        location: reraProp.location,
+        developer: reraProp.developer,
+        size_sqft: Number(reraProp.size_sqft),
+        building_age: Number(reraProp.building_age || 1),
+        total_floors: Number(reraProp.total_floors || 20),
+        amenities: reraProp.amenities,
+        rera_id: reraProp.rera_id,
+        property_price: Number(reraProp.property_price),
+        transaction_costs: Number(reraProp.transaction_costs),
+        total_investment_cost: Number(reraProp.property_price) + Number(reraProp.transaction_costs),
+        price_per_sqft: Math.round(Number(reraProp.property_price) / Number(reraProp.size_sqft)),
+        gross_yield: Number(reraProp.gross_yield),
+        net_yield: Number(reraProp.net_yield),
+        annual_appreciation: Number(reraProp.annual_appreciation),
+        total_tokens: Number(reraProp.total_tokens),
+        token_price: Number(reraProp.token_price),
+        funding_closing_date: reraProp.funding_closing_date || '2026-12-31',
+        current_valuation: Number(reraProp.property_price),
+        leasing_strategy: reraProp.leasing_strategy || 'Long-term',
+        occupancy_rate: Number(reraProp.occupancy_rate || 95),
+        projected_annual_rent: Number(reraProp.projected_annual_rent || 1000000),
+        image_url: reraProp.image_url,
+        investment_tag: reraProp.investment_tag || 'High Yield'
+      });
+      setSelectedReraProp(null);
+      setImportSuccessMsg(`Successfully fetched & published "${reraProp.title}" to Users Marketplace!`);
+      setTimeout(() => setImportSuccessMsg(null), 5000);
+      fetchProperties();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleDelete = async (id: number) => {
-    try { await adminAPI.deleteProperty(id); setProperties(prev => prev.filter(p => p.id !== id)); }
-    catch (e) { console.error(e); }
-    finally { setDeleteConfirm(null); }
+    try { 
+      await adminAPI.deleteProperty(id); 
+      setProperties(prev => prev.filter(p => p.id !== id)); 
+    } catch (e) { 
+      console.error(e); 
+    } finally { 
+      setDeleteConfirm(null); 
+    }
   };
 
   const filtered = properties.filter(p =>
-    !search || `${p.title} ${p.location} ${p.developer}`.toLowerCase().includes(search.toLowerCase())
+    !search || `${p.title} ${p.location} ${p.developer} ${p.rera_id || ''}`.toLowerCase().includes(search.toLowerCase())
   );
 
   if (loading) return <div className="flex justify-center py-20"><div className="w-8 h-8 rounded-full border-2 border-t-transparent animate-spin" style={{ borderColor: 'var(--gold)', borderTopColor: 'transparent' }} /></div>;
 
   return (
     <div>
-      {/* Header */}
+      {/* Success Banner */}
+      {importSuccessMsg && (
+        <div className="mb-6 p-4 rounded-xl flex items-center justify-between gap-3 border" style={{ background: 'rgba(34, 197, 94, 0.1)', borderColor: 'rgba(34, 197, 94, 0.3)', color: '#4ade80' }}>
+          <div className="flex items-center gap-3 font-medium text-sm">
+            <CheckCircle2 size={18} />
+            {importSuccessMsg}
+          </div>
+          <button onClick={() => setImportSuccessMsg(null)} className="text-gray-400 hover:text-white"><X size={16} /></button>
+        </div>
+      )}
+
+      {/* Header Actions */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
         <div className="relative w-full sm:w-72">
           <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" />
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search properties..." className="ownly-input !pl-11 !py-2.5 !rounded-full" />
         </div>
-        <button onClick={() => setShowAddForm(!showAddForm)} className="btn-gold text-sm">
-          {showAddForm ? <><X size={14} /> Cancel</> : <><Plus size={14} /> Add Property</>}
-        </button>
+        
+        <div className="flex flex-wrap gap-2.5 w-full sm:w-auto">
+          <button 
+            onClick={() => {
+              if (showReraSection) setShowReraSection(false);
+              else handleOpenReraSection();
+            }} 
+            className={`text-sm py-2.5 px-4 rounded-full font-medium transition-all flex items-center gap-2 ${
+              showReraSection 
+                ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-black shadow-lg shadow-amber-500/20' 
+                : 'border border-amber-500/40 text-amber-400 hover:bg-amber-500/10'
+            }`}
+          >
+            {showReraSection ? <><X size={14} /> Close RERA Fetcher</> : <><Globe size={14} /> Fetch via MahaRERA Portal</>}
+          </button>
+
+          <button 
+            onClick={() => {
+              if (showAddForm) setShowAddForm(false);
+              else handleOpenManualForm();
+            }} 
+            className="btn-gold text-sm !rounded-full"
+          >
+            {showAddForm ? <><X size={14} /> Cancel</> : <><Plus size={14} /> Add Property (Manual)</>}
+          </button>
+        </div>
       </div>
 
-      {/* Add Form */}
+      {/* MahaRERA Property Fetcher Section */}
+      {showReraSection && (
+        <div className="ownly-card mb-10 border border-amber-500/30 bg-gradient-to-b from-[var(--bg-card)] to-amber-950/10">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 pb-6 border-b border-[var(--border-color)]">
+            <div>
+              <div className="flex items-center gap-2 mb-1">
+                <ShieldCheck size={18} className="text-amber-400" />
+                <h3 className="font-heading font-semibold text-xl text-white">MahaRERA & Open Property Integration</h3>
+              </div>
+              <p className="text-xs text-[var(--text-secondary)]">Search RERA registered projects by RERA ID (e.g. P51800022487), location, or developer. Review & directly import to users view.</p>
+            </div>
+            
+            {/* RERA Search Bar */}
+            <div className="flex gap-2 w-full md:w-auto">
+              <div className="relative flex-1 md:w-80">
+                <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-amber-500/70" />
+                <input 
+                  value={reraQuery} 
+                  onChange={e => {
+                    setReraQuery(e.target.value);
+                    handleFetchRera(e.target.value);
+                  }}
+                  placeholder="Enter RERA ID, City, or Builder..." 
+                  className="ownly-input !pl-10 !py-2 text-sm !border-amber-500/40" 
+                />
+              </div>
+              <button 
+                onClick={() => handleFetchRera(reraQuery)}
+                className="btn-gold !py-2 !px-4 text-xs flex items-center gap-1.5"
+              >
+                <Sparkles size={14} /> Fetch
+              </button>
+            </div>
+          </div>
+
+          {/* RERA Results List */}
+          {loadingRera ? (
+            <div className="py-12 text-center">
+              <div className="w-8 h-8 rounded-full border-2 border-t-transparent animate-spin mx-auto mb-3" style={{ borderColor: 'var(--gold)', borderTopColor: 'transparent' }} />
+              <p className="text-xs text-[var(--text-secondary)]">Querying MahaRERA Registry Database...</p>
+            </div>
+          ) : reraResults.length === 0 ? (
+            <div className="text-center py-10">
+              <p className="text-sm text-[var(--text-secondary)]">No RERA properties found matching "{reraQuery}". Try searching "Bandra", "Thane", "Godrej", or RERA ID "P51800022487".</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {reraResults.map((rp) => (
+                <div key={rp.rera_id} className="p-5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] hover:border-amber-500/50 transition-all flex flex-col justify-between">
+                  <div>
+                    <div className="flex justify-between items-start gap-2 mb-3">
+                      <span className="text-[10px] uppercase font-semibold px-2.5 py-1 rounded-md bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center gap-1">
+                        <ShieldCheck size={11} /> RERA ID: {rp.rera_id}
+                      </span>
+                      <span className="text-[10px] px-2 py-0.5 rounded bg-[var(--bg-input)] text-gray-300 font-medium">
+                        {rp.property_type}
+                      </span>
+                    </div>
+
+                    <div className="flex gap-4 mb-4">
+                      {rp.image_url && (
+                        <img 
+                          src={rp.image_url} 
+                          alt={rp.title} 
+                          className="w-24 h-24 object-cover rounded-xl border border-[var(--border-color)] flex-shrink-0"
+                        />
+                      )}
+                      <div>
+                        <h4 className="font-heading font-semibold text-base text-white mb-1">{rp.title}</h4>
+                        <p className="text-xs text-amber-200/80 font-medium mb-1">📍 {rp.location}</p>
+                        <p className="text-xs text-[var(--text-secondary)]">Developer: <span className="text-gray-200">{rp.developer}</span></p>
+                        <p className="text-xs text-[var(--text-secondary)] mt-1">Size: <span className="text-gray-200">{rp.size_sqft} sqft</span> · Yield: <span className="text-green-400 font-semibold">{rp.gross_yield}%</span></p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-[var(--border-color)] flex items-center justify-between gap-3">
+                    <div>
+                      <span className="uppercase-label text-[9px] block">PROPERTY VALUATION</span>
+                      <span className="font-heading font-semibold text-white text-sm">{formatINR(rp.property_price)}</span>
+                    </div>
+                    <button 
+                      onClick={() => setSelectedReraProp(rp)}
+                      className="btn-gold !py-2 !px-3.5 text-xs flex items-center gap-1.5"
+                    >
+                      Review & Publish <ArrowRight size={13} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Manual Add Form */}
       {showAddForm && (
         <div className="ownly-card mb-10">
-          <h3 className="font-heading font-semibold text-xl text-white mb-6">List New Property</h3>
+          <h3 className="font-heading font-semibold text-xl text-white mb-6">List New Property (Manual Entry)</h3>
           <form onSubmit={handleAdd}>
             <div className="space-y-8">
               {/* Property Details */}
@@ -191,6 +410,95 @@ export default function PropertiesSection() {
         </div>
       )}
 
+      {/* RERA Property Review & Publish Modal */}
+      {selectedReraProp && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="ownly-card max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-amber-500/40">
+            <div className="flex justify-between items-start mb-6">
+              <div>
+                <span className="text-[10px] font-bold text-amber-400 uppercase tracking-widest block mb-1">MahaRERA Property Review</span>
+                <h3 className="font-heading font-semibold text-2xl text-white">{selectedReraProp.title}</h3>
+                <span className="text-xs text-amber-300/80">📍 {selectedReraProp.location} · RERA #{selectedReraProp.rera_id}</span>
+              </div>
+              <button onClick={() => setSelectedReraProp(null)} className="text-gray-400 hover:text-white p-1"><X size={20} /></button>
+            </div>
+
+            <div className="space-y-6">
+              {/* Image preview */}
+              {selectedReraProp.image_url && (
+                <img src={selectedReraProp.image_url} alt={selectedReraProp.title} className="w-full h-48 object-cover rounded-xl border border-[var(--border-color)]" />
+              )}
+
+              {/* Property Details Summary */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 p-4 rounded-xl bg-[var(--bg-input)] text-xs">
+                <div><span className="text-[var(--text-secondary)] block mb-0.5">Developer</span><span className="text-white font-medium">{selectedReraProp.developer}</span></div>
+                <div><span className="text-[var(--text-secondary)] block mb-0.5">Type</span><span className="text-white font-medium">{selectedReraProp.property_type}</span></div>
+                <div><span className="text-[var(--text-secondary)] block mb-0.5">Size</span><span className="text-white font-medium">{selectedReraProp.size_sqft} sqft</span></div>
+                <div><span className="text-[var(--text-secondary)] block mb-0.5">Price</span><span className="text-white font-medium">{formatINR(selectedReraProp.property_price)}</span></div>
+                <div><span className="text-[var(--text-secondary)] block mb-0.5">Gross Yield</span><span className="text-green-400 font-semibold">{selectedReraProp.gross_yield}%</span></div>
+                <div><span className="text-[var(--text-secondary)] block mb-0.5">Status</span><span className="text-amber-400 font-semibold">{selectedReraProp.rera_status}</span></div>
+              </div>
+
+              {/* Amenities */}
+              <div>
+                <span className="uppercase-label text-[10px] block mb-2">AMENITIES & FEATURES</span>
+                <p className="text-xs text-gray-300 bg-[var(--bg-input)] p-3 rounded-lg">{selectedReraProp.amenities}</p>
+              </div>
+
+              {/* Editable Parameters */}
+              <div className="p-4 rounded-xl border border-[var(--border-color)] bg-black/30 space-y-4">
+                <span className="uppercase-label-gold text-[10px] block">TOKEN & FUNDING CONFIGURATION</span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="uppercase-label block mb-1 text-[10px]">Total Tokens</label>
+                    <input 
+                      type="number" 
+                      value={selectedReraProp.total_tokens} 
+                      onChange={e => setSelectedReraProp({ ...selectedReraProp, total_tokens: Number(e.target.value) })}
+                      className="ownly-input !py-2 text-xs" 
+                    />
+                  </div>
+                  <div>
+                    <label className="uppercase-label block mb-1 text-[10px]">Token Price (₹)</label>
+                    <input 
+                      type="number" 
+                      value={selectedReraProp.token_price} 
+                      onChange={e => setSelectedReraProp({ ...selectedReraProp, token_price: Number(e.target.value) })}
+                      className="ownly-input !py-2 text-xs" 
+                    />
+                  </div>
+                  <div>
+                    <label className="uppercase-label block mb-1 text-[10px]">Closing Date</label>
+                    <input 
+                      type="date" 
+                      value={selectedReraProp.funding_closing_date} 
+                      onChange={e => setSelectedReraProp({ ...selectedReraProp, funding_closing_date: e.target.value })}
+                      className="ownly-input !py-2 text-xs" 
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-8 flex gap-3">
+              <button 
+                onClick={() => handleImportRera(selectedReraProp)}
+                disabled={submitting} 
+                className="btn-gold flex-1 justify-center !py-3 text-sm"
+              >
+                {submitting ? 'Publishing Property...' : '✦ Confirm & Publish to Users Marketplace'}
+              </button>
+              <button 
+                onClick={() => setSelectedReraProp(null)}
+                className="btn-outline !py-3 px-5 text-sm"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Properties List */}
       {filtered.length === 0 ? (
         <div className="ownly-card text-center py-16"><Building2 size={40} className="mx-auto mb-4" style={{ color: 'var(--text-muted)' }} /><p className="text-[var(--text-secondary)]">No properties found.</p></div>
@@ -200,10 +508,15 @@ export default function PropertiesSection() {
             <div key={p.id} className="ownly-card">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 <div className="flex-1">
-                  <div className="flex items-center gap-2.5 mb-2">
+                  <div className="flex items-center gap-2.5 mb-2 flex-wrap">
                     <Badge variant={p.status === 'AVAILABLE' ? 'live' : 'muted'}>{p.status}</Badge>
                     <Badge variant="muted">{p.property_type}</Badge>
                     {p.investment_tag && <Badge variant="funding">{p.investment_tag}</Badge>}
+                    {p.rera_id && (
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                        RERA: {p.rera_id}
+                      </span>
+                    )}
                   </div>
                   <h3 className="font-heading font-semibold text-lg text-white">{p.title}</h3>
                   <span className="text-xs text-[var(--text-secondary)]">📍 {p.location} · {p.developer}</span>

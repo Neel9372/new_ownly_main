@@ -1,26 +1,26 @@
 'use client';
 
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
-import { BrowserProvider, JsonRpcSigner } from 'ethers';
+import { BrowserProvider, JsonRpcSigner, formatEther } from 'ethers';
 import { CHAIN_ID } from '@/lib/constants';
 import { useAuth } from './AuthContext';
 
 interface WalletContextType {
   address: string | null;
   signer: JsonRpcSigner | null;
+  maticBalance: string | null;
   isConnecting: boolean;
   connect: () => Promise<string>;
   disconnect: () => void;
+  refreshBalance: () => Promise<void>;
 }
 
 const WalletContext = createContext<WalletContextType | undefined>(undefined);
 
-// Helper: get ethereum provider
 function getEthereum(): any {
   if (typeof window === 'undefined') return null;
   const anyWindow = window as any;
   if (anyWindow.ethereum) {
-    // If multiple providers exist (e.g. Coinbase + MetaMask), find MetaMask
     if (anyWindow.ethereum.providers?.length) {
       return anyWindow.ethereum.providers.find((p: any) => p.isMetaMask) || anyWindow.ethereum;
     }
@@ -33,71 +33,41 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const [address, setAddress] = useState<string | null>(null);
   const [signer, setSigner] = useState<JsonRpcSigner | null>(null);
+  const [maticBalance, setMaticBalance] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
 
-  // Disconnect wallet when user logs out or changes
+  const refreshBalance = useCallback(async () => {
+    if (!address) {
+      setMaticBalance(null);
+      return;
+    }
+    try {
+      const ethereum = getEthereum();
+      if (ethereum) {
+        const provider = new BrowserProvider(ethereum);
+        const balWei = await provider.getBalance(address);
+        const formatted = Number(formatEther(balWei)).toFixed(3);
+        setMaticBalance(formatted);
+      }
+    } catch {
+      // Catch RPC rate-limit errors silently so they don't break UI
+    }
+  }, [address]);
+
+  // Reset wallet state when user logs out
   useEffect(() => {
     if (!user) {
       setAddress(null);
       setSigner(null);
+      setMaticBalance(null);
     }
   }, [user]);
 
-  // Auto-connect wallet ONLY if user previously connected one (wallet_status is CONNECTED in DB)
-  // New users (wallet_status = 'NOT_CONNECTED') must click "Connect Wallet" manually
   useEffect(() => {
-    if (!user) return;
-    if (user.wallet_status !== 'CONNECTED') return; // ← Skip for new users
-
-    const autoConnect = async () => {
-      const ethereum = getEthereum();
-      if (!ethereum) return;
-
-      try {
-        // Use eth_accounts (silent) instead of eth_requestAccounts (popup)
-        // This only returns accounts if MetaMask already authorized this site
-        const accounts = await ethereum.request({ method: 'eth_accounts' });
-        if (!accounts || accounts.length === 0) return; // Not authorized — don't force popup
-
-        const provider = new BrowserProvider(ethereum);
-
-        // Auto-switch to correct chain
-        const network = await provider.getNetwork();
-        if (Number(network.chainId) !== CHAIN_ID) {
-          try {
-            await ethereum.request({
-              method: 'wallet_switchEthereumChain',
-              params: [{ chainId: `0x${CHAIN_ID.toString(16)}` }],
-            });
-          } catch (switchErr: any) {
-            if (switchErr.code === 4902) {
-              await ethereum.request({
-                method: 'wallet_addEthereumChain',
-                params: [{
-                  chainId: `0x${CHAIN_ID.toString(16)}`,
-                  chainName: 'Polygon Amoy Testnet',
-                  nativeCurrency: { name: 'MATIC', symbol: 'MATIC', decimals: 18 },
-                  rpcUrls: ['https://rpc-amoy.polygon.technology'],
-                  blockExplorerUrls: ['https://amoy.polygonscan.com'],
-                }],
-              });
-            }
-          }
-        }
-
-        const updatedProvider = new BrowserProvider(ethereum);
-        const s = await updatedProvider.getSigner();
-        const addr = await s.getAddress();
-        setSigner(s);
-        setAddress(addr);
-      } catch {
-        // User rejected or MetaMask not available — that's fine
-      }
-    };
-
-    const timer = setTimeout(autoConnect, 500);
-    return () => clearTimeout(timer);
-  }, [user]);
+    if (address) {
+      refreshBalance();
+    }
+  }, [address, refreshBalance]);
 
   const connect = useCallback(async (): Promise<string> => {
     const ethereum = getEthereum();
@@ -110,55 +80,66 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
     setIsConnecting(true);
     try {
-      // This pops up MetaMask asking user to connect
-      await ethereum.request({ method: 'eth_requestAccounts' });
-      
-      const provider = new BrowserProvider(ethereum);
-
-      // Check network and try to switch if needed
-      const network = await provider.getNetwork();
-      if (Number(network.chainId) !== CHAIN_ID) {
-        try {
-          await ethereum.request({
-            method: 'wallet_switchEthereumChain',
-            params: [{ chainId: `0x${CHAIN_ID.toString(16)}` }],
-          });
-        } catch (switchError: any) {
-          if (switchError.code === 4902) {
-            try {
-              await ethereum.request({
-                method: 'wallet_addEthereumChain',
-                params: [{
-                  chainId: `0x${CHAIN_ID.toString(16)}`,
-                  chainName: 'Polygon Amoy Testnet',
-                  nativeCurrency: { name: 'MATIC', symbol: 'MATIC', decimals: 18 },
-                  rpcUrls: ['https://rpc-amoy.polygon.technology'],
-                  blockExplorerUrls: ['https://amoy.polygonscan.com'],
-                }],
-              });
-            } catch {
-              alert('Failed to add Polygon Amoy network. Please add it manually in MetaMask.');
-              return '';
-            }
-          } else {
-            alert(`Please switch to Polygon Amoy Testnet (Chain ID: ${CHAIN_ID}) in MetaMask.`);
-            return '';
-          }
+      // Force MetaMask extension pop-up modal window to appear on screen
+      try {
+        await ethereum.request({
+          method: 'wallet_requestPermissions',
+          params: [{ eth_accounts: {} }],
+        });
+      } catch (permErr: any) {
+        if (permErr.code === 4001) {
+          console.log('User cancelled wallet connection modal');
+          return '';
         }
       }
 
+      // Fetch accounts after popup modal confirmation
+      const accounts = await ethereum.request({ method: 'eth_requestAccounts' });
+      if (!accounts || accounts.length === 0) {
+        return '';
+      }
+
+
+      const provider = new BrowserProvider(ethereum);
+
+      // Update or add working Polygon Amoy network RPC in MetaMask
+      try {
+        await ethereum.request({
+          method: 'wallet_addEthereumChain',
+          params: [{
+            chainId: `0x${CHAIN_ID.toString(16)}`,
+            chainName: 'Polygon Amoy Testnet',
+            nativeCurrency: { name: 'MATIC', symbol: 'MATIC', decimals: 18 },
+            rpcUrls: ['https://polygon-amoy.drpc.org', 'https://rpc.ankr.com/polygon_amoy'],
+            blockExplorerUrls: ['https://amoy.polygonscan.com'],
+          }],
+        });
+      } catch {
+        // Continue if network is already added or user rejects switch
+      }
+
+
       const updatedProvider = new BrowserProvider(ethereum);
       const s = await updatedProvider.getSigner();
-      const addr = await s.getAddress();
+      const addr = accounts[0] || (await s.getAddress());
+
       setSigner(s);
       setAddress(addr);
+
+      // Fetch balance safely
+      try {
+        const balWei = await updatedProvider.getBalance(addr);
+        setMaticBalance(Number(formatEther(balWei)).toFixed(3));
+      } catch {
+        setMaticBalance('0.000');
+      }
+
       return addr;
     } catch (err: any) {
       if (err.code === 4001) {
-        console.log('User rejected wallet connection');
+        console.log('User cancelled wallet connection');
       } else {
         console.error('Wallet connection error:', err);
-        alert(err.message || 'Failed to connect wallet. Please try again.');
       }
       return '';
     } finally {
@@ -169,10 +150,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const disconnect = useCallback(() => {
     setAddress(null);
     setSigner(null);
+    setMaticBalance(null);
   }, []);
 
   return (
-    <WalletContext.Provider value={{ address, signer, isConnecting, connect, disconnect }}>
+    <WalletContext.Provider value={{ address, signer, maticBalance, isConnecting, connect, disconnect, refreshBalance }}>
       {children}
     </WalletContext.Provider>
   );
