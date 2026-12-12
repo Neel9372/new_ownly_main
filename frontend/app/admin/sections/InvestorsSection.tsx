@@ -67,9 +67,9 @@ export default function InvestorsSection() {
           <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" />
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search users..." className="ownly-input !pl-11 !py-2.5 !rounded-full" />
         </div>
-        <div className="flex gap-2">
+        <div className="seg" role="group" aria-label="Filter by role">
           {['All', 'INVESTOR', 'BUILDER', 'ADMIN'].map(f => (
-            <button key={f} onClick={() => setRoleFilter(f)} className="px-4 py-2 rounded-full text-xs font-medium cursor-pointer border-none" style={{ background: roleFilter === f ? 'var(--gold)' : 'var(--bg-input)', color: roleFilter === f ? '#000' : 'var(--text-secondary)' }}>{f}</button>
+            <button key={f} onClick={() => setRoleFilter(f)} aria-pressed={roleFilter === f} className={`seg-item ${roleFilter === f ? 'active' : ''}`}>{f === 'All' ? 'All' : f.charAt(0) + f.slice(1).toLowerCase() + 's'}</button>
           ))}
         </div>
       </div>

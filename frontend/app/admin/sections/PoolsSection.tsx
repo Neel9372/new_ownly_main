@@ -74,10 +74,10 @@ export default function PoolsSection() {
       </div>
 
       {/* Filter */}
-      <div className="flex gap-2 mb-8">
+      <div className="seg mb-8" role="group" aria-label="Filter by pool type">
         {['All', 'INVESTING', 'CLAIMABLE'].map(f => (
-          <button key={f} onClick={() => setTypeFilter(f)} className="px-4 py-2 rounded-full text-xs font-medium cursor-pointer border-none" style={{ background: typeFilter === f ? 'var(--gold)' : 'var(--bg-input)', color: typeFilter === f ? '#000' : 'var(--text-secondary)' }}>
-            {f === 'INVESTING' ? '💰 Investing' : f === 'CLAIMABLE' ? '🎯 Claimable' : 'All Pools'}
+          <button key={f} onClick={() => setTypeFilter(f)} aria-pressed={typeFilter === f} className={`seg-item ${typeFilter === f ? 'active' : ''}`}>
+            {f === 'INVESTING' ? 'Investing' : f === 'CLAIMABLE' ? 'Claimable' : 'All Pools'}
           </button>
         ))}
       </div>

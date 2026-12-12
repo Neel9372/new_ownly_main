@@ -6,7 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import PageHeader from '@/components/PageHeader';
 import {
   ShieldCheck, Users, Building2, Landmark, Coins,
-  CalendarClock, FolderKanban, Clock, CheckCircle2,
+  CalendarClock, FolderKanban, Clock, CheckCircle2, BadgeCheck,
   XCircle, Plus,
 } from 'lucide-react';
 
@@ -21,7 +21,7 @@ import BuilderApprovalsSection from './sections/BuilderApprovalsSection';
 
 const TABS = [
   { id: 'kyc', label: 'KYC', icon: ShieldCheck },
-  { id: 'builder-approvals', label: 'Builder Approvals', icon: ShieldCheck },
+  { id: 'builder-approvals', label: 'Builder Approvals', icon: BadgeCheck },
   { id: 'properties', label: 'Properties', icon: Building2 },
   { id: 'builders', label: 'Builder Projects', icon: FolderKanban },
   { id: 'investors', label: 'Investors', icon: Users },
@@ -61,22 +61,19 @@ export default function AdminPage() {
       />
 
       {/* ═══════════ TAB BAR ═══════════ */}
-      <div className="flex items-center gap-2 mb-10 overflow-x-auto pb-1 -mx-2 px-2" style={{ scrollbarWidth: 'none' }}>
+      <div className="tab-bar mb-10" role="tablist" aria-label="Admin sections">
         {TABS.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
           return (
             <button
               key={tab.id}
+              role="tab"
+              aria-selected={isActive}
               onClick={() => setActiveTab(tab.id)}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-full text-[13px] font-medium transition-all whitespace-nowrap cursor-pointer border-none"
-              style={{
-                background: isActive ? 'var(--gold)' : 'var(--bg-card)',
-                color: isActive ? '#000' : 'var(--text-secondary)',
-                border: isActive ? 'none' : '1px solid var(--border-card)',
-              }}
+              className={`tab-item ${isActive ? 'active' : ''}`}
             >
-              <Icon size={14} />
+              <Icon size={15} />
               {tab.label}
             </button>
           );

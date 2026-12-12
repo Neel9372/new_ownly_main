@@ -80,9 +80,9 @@ export default function KYCSection() {
           <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" />
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by name or email..." className="ownly-input !pl-11 !py-2.5 !rounded-full" />
         </div>
-        <div className="flex gap-2">
+        <div className="seg" role="group" aria-label="Filter by KYC status">
           {['All', 'SUBMITTED', 'VERIFIED', 'REJECTED'].map(f => (
-            <button key={f} onClick={() => setFilter(f)} className="px-4 py-2 rounded-full text-xs font-medium transition-all cursor-pointer border-none" style={{ background: filter === f ? 'var(--gold)' : 'var(--bg-input)', color: filter === f ? '#000' : 'var(--text-secondary)' }}>
+            <button key={f} onClick={() => setFilter(f)} aria-pressed={filter === f} className={`seg-item ${filter === f ? 'active' : ''}`}>
               {f === 'All' ? 'All' : f.charAt(0) + f.slice(1).toLowerCase()}
             </button>
           ))}

@@ -95,39 +95,37 @@ export default function MarketplacePage() {
             />
           </div>
 
-          <div className="flex flex-wrap gap-x-10 gap-y-5">
-            <div className="flex items-center gap-2">
-              <span className="uppercase-label text-[10px] mr-2">TYPE:</span>
-              {PROPERTY_TYPES.map(type => (
-                <button
-                  key={type}
-                  onClick={() => setActiveType(type)}
-                  className={`px-4 py-2 rounded-full text-xs font-medium transition-all cursor-pointer ${
-                    activeType === type 
-                      ? 'bg-[var(--gold)] text-black' 
-                      : 'bg-transparent text-[var(--text-secondary)] hover:text-white border border-[var(--border-card)]'
-                  }`}
-                >
-                  {type}
-                </button>
-              ))}
+          <div className="flex flex-wrap gap-x-10 gap-y-4">
+            <div className="filter-group">
+              <span className="uppercase-label text-[10px] shrink-0">Type</span>
+              <div className="seg" role="group" aria-label="Filter by property type">
+                {PROPERTY_TYPES.map(type => (
+                  <button
+                    key={type}
+                    onClick={() => setActiveType(type)}
+                    aria-pressed={activeType === type}
+                    className={`seg-item ${activeType === type ? 'active' : ''}`}
+                  >
+                    {type}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              <span className="uppercase-label text-[10px] mr-2">MODEL:</span>
-              {PROPERTY_MODELS.map(model => (
-                <button
-                  key={model}
-                  onClick={() => setActiveModel(model)}
-                  className={`px-4 py-2 rounded-full text-xs font-medium transition-all cursor-pointer ${
-                    activeModel === model 
-                      ? 'bg-[var(--gold)] text-black' 
-                      : 'bg-transparent text-[var(--text-secondary)] hover:text-white border border-[var(--border-card)]'
-                  }`}
-                >
-                  {model}
-                </button>
-              ))}
+            <div className="filter-group">
+              <span className="uppercase-label text-[10px] shrink-0">Model</span>
+              <div className="seg" role="group" aria-label="Filter by investment model">
+                {PROPERTY_MODELS.map(model => (
+                  <button
+                    key={model}
+                    onClick={() => setActiveModel(model)}
+                    aria-pressed={activeModel === model}
+                    className={`seg-item ${activeModel === model ? 'active' : ''}`}
+                  >
+                    {model}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>

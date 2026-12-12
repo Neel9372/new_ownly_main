@@ -146,7 +146,7 @@ export default function PropertiesPage() {
 
       {/* ═══════════ FILTERS BAR ═══════════ */}
       <div className="ownly-card !p-6 mb-10">
-        <div className="flex flex-col lg:flex-row gap-5 items-start lg:items-center">
+        <div className="flex flex-col sm:flex-row gap-4 items-stretch sm:items-center">
           {/* Search */}
           <div className="relative flex-1 w-full">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)' }} />
@@ -157,44 +157,6 @@ export default function PropertiesPage() {
               placeholder="Search properties, locations, developers..."
               className="ownly-input !pl-10 !py-3"
             />
-          </div>
-
-          {/* Type Filter Pills */}
-          <div className="flex gap-2.5 flex-wrap">
-            {PROPERTY_TYPES.map(type => (
-              <button
-                key={type}
-                onClick={() => setSelectedType(type)}
-                className="text-xs px-4 py-2 rounded-full border transition-all cursor-pointer"
-                style={{
-                  background: selectedType === type ? 'var(--gold)' : 'transparent',
-                  color: selectedType === type ? '#000' : 'var(--text-secondary)',
-                  borderColor: selectedType === type ? 'var(--gold)' : 'var(--border-input)',
-                  fontWeight: selectedType === type ? 600 : 400,
-                }}
-              >
-                {type}
-              </button>
-            ))}
-          </div>
-
-          {/* Model Filter */}
-          <div className="flex gap-2.5">
-            {PROPERTY_MODELS.map(model => (
-              <button
-                key={model}
-                onClick={() => setSelectedModel(model)}
-                className="text-xs px-4 py-2 rounded-full border transition-all cursor-pointer"
-                style={{
-                  background: selectedModel === model ? 'rgba(245, 166, 35, 0.15)' : 'transparent',
-                  color: selectedModel === model ? 'var(--gold)' : 'var(--text-secondary)',
-                  borderColor: selectedModel === model ? 'rgba(245, 166, 35, 0.3)' : 'var(--border-input)',
-                  fontWeight: selectedModel === model ? 600 : 400,
-                }}
-              >
-                {model}
-              </button>
-            ))}
           </div>
 
           {/* Sort + View */}
@@ -247,6 +209,41 @@ export default function PropertiesPage() {
               >
                 <LayoutList size={14} />
               </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Row 2: type + model filters */}
+        <div className="flex flex-wrap gap-x-10 gap-y-4 mt-5 pt-5 border-t border-[var(--border-card)]">
+          <div className="filter-group">
+            <span className="uppercase-label text-[10px] shrink-0">Type</span>
+            <div className="seg" role="group" aria-label="Filter by property type">
+              {PROPERTY_TYPES.map(type => (
+                <button
+                  key={type}
+                  onClick={() => setSelectedType(type)}
+                  aria-pressed={selectedType === type}
+                  className={`seg-item ${selectedType === type ? 'active' : ''}`}
+                >
+                  {type}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="filter-group">
+            <span className="uppercase-label text-[10px] shrink-0">Model</span>
+            <div className="seg" role="group" aria-label="Filter by investment model">
+              {PROPERTY_MODELS.map(model => (
+                <button
+                  key={model}
+                  onClick={() => setSelectedModel(model)}
+                  aria-pressed={selectedModel === model}
+                  className={`seg-item ${selectedModel === model ? 'active' : ''}`}
+                >
+                  {model}
+                </button>
+              ))}
             </div>
           </div>
         </div>

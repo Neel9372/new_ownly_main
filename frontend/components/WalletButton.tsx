@@ -3,7 +3,7 @@
 import { useWallet } from '@/context/WalletContext';
 import { useAuth } from '@/context/AuthContext';
 import { authAPI } from '@/lib/api';
-import { Wallet, ExternalLink, Droplet } from 'lucide-react';
+import { Wallet } from 'lucide-react';
 import { shortenAddress } from '@/lib/constants';
 import { useState } from 'react';
 
@@ -29,23 +29,21 @@ export default function WalletButton() {
   };
 
   if (address) {
+    // One compact pill: address + balance. The faucet link lives in the account menu.
     return (
-      <div className="flex items-center gap-2">
-        <a
-          href="https://faucet.polygon.technology/"
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Get free Polygon Amoy testnet MATIC for gas fees"
-          className="btn-outline !py-1.5 !px-3 text-xs flex items-center gap-1 hover:border-purple-400 hover:text-purple-300 transition-colors"
-        >
-          <Droplet size={12} className="text-purple-400" />
-          <span className="font-mono">{maticBalance !== null ? `${maticBalance} MATIC` : 'Faucet'}</span>
-        </a>
-
-        <button className="btn-outline !py-2 !px-4 text-xs font-mono flex items-center gap-1.5">
-          <Wallet size={14} className="text-[var(--gold)]" />
-          {shortenAddress(address)}
-        </button>
+      <div
+        className="hidden sm:inline-flex items-center gap-2.5 h-10 pl-3 pr-4 rounded-full text-xs"
+        style={{ background: 'var(--bg-card)', border: '1px solid var(--border-input)' }}
+        title={address}
+      >
+        <span className="w-2 h-2 rounded-full" style={{ background: 'var(--green)' }} aria-hidden />
+        <span className="font-mono text-white">{shortenAddress(address)}</span>
+        {maticBalance !== null && (
+          <>
+            <span className="w-px h-4" style={{ background: 'var(--border-hover)' }} aria-hidden />
+            <span className="font-mono" style={{ color: 'var(--text-secondary)' }}>{maticBalance} MATIC</span>
+          </>
+        )}
       </div>
     );
   }
@@ -56,10 +54,10 @@ export default function WalletButton() {
     <button
       onClick={handleConnect}
       disabled={isLoading}
-      className="btn-outline !py-2 !px-4 text-xs"
+      className="btn-outline !h-10 !py-0 !px-4 text-xs whitespace-nowrap"
     >
-      <Wallet size={14} />
-      {isLoading ? 'Connecting...' : 'Connect Wallet'}
+      <Wallet size={14} className="text-[var(--gold)]" />
+      {isLoading ? 'Connecting…' : <><span className="hidden md:inline">Connect&nbsp;</span>Wallet</>}
     </button>
   );
 }
