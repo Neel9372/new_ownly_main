@@ -1,0 +1,42 @@
+[
+  {
+    "id": 5001,
+    "user_id": 9001,
+    "property_id": 1001,
+    "amount": 100000,
+    "type": "INVEST",
+    "transaction_hash": "0xsynth_inv_9001_1",
+    "status": "SUCCESS",
+    "created_at": "2026-03-10"
+  },
+  {
+    "id": 5002,
+    "user_id": 9001,
+    "property_id": 1002,
+    "amount": 180000,
+    "type": "INVEST",
+    "transaction_hash": "0xsynth_inv_9001_2",
+    "status": "SUCCESS",
+    "created_at": "2026-04-05"
+  },
+  {
+    "id": 5003,
+    "user_id": 9001,
+    "property_id": 1001,
+    "amount": 2181.82,
+    "type": "RENTAL",
+    "transaction_hash": null,
+    "status": "SUCCESS",
+    "created_at": "2026-05-31"
+  },
+  {
+    "id": 5004,
+    "user_id": 9001,
+    "property_id": 1002,
+    "amount": 4500,
+    "type": "RENTAL",
+    "transaction_hash": null,
+    "status": "SUCCESS",
+    "created_at": "2026-06-30"
+  }
+]

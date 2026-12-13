@@ -177,4 +177,19 @@ export const rentalAPI = {
     api.get('/rental/my-income'),
 };
 
+// ── AI Chat ────────────────────────────────────────────────────────────────
+export const aiAPI = {
+  /** Send a message. Works for guests (no token) and authenticated users. */
+  chat: (data: import('@/types').ChatRequest) =>
+    api.post<import('@/types').ChatResponse>('/ai/chat', data),
+
+  /** List the authenticated user's sessions (most recent first). */
+  getSessions: () =>
+    api.get<{ sessions: import('@/types').ChatSession[] }>('/ai/sessions'),
+
+  /** Load all messages from a specific session. */
+  getSessionMessages: (sessionId: number) =>
+    api.get<{ messages: import('@/types').ChatMessage[] }>(`/ai/sessions/${sessionId}/messages`),
+};
+
 export default api;
