@@ -1,4 +1,5 @@
 const db = require("../db");
+const emailService = require("../services/emailService");
 
 // User submits KYC
 exports.submitKYC = async (req, res) => {
@@ -91,9 +92,22 @@ exports.verifyKYC = async (req, res) => {
       return res.status(404).json({ error: "User not found" });
     }
 
+    const updatedUser = result.rows[0];
+
+    // Trigger email notification asynchronously
+    if (status === "VERIFIED") {
+      emailService.sendKYCApprovedEmail(updatedUser).catch(err => {
+        console.error("Non-blocking error in sendKYCApprovedEmail:", err);
+      });
+    } else if (status === "REJECTED") {
+      emailService.sendKYCRejectedEmail(updatedUser, rejection_reason).catch(err => {
+        console.error("Non-blocking error in sendKYCRejectedEmail:", err);
+      });
+    }
+
     res.json({
       message: `KYC ${status.toLowerCase()} successfully`,
-      user: result.rows[0],
+      user: updatedUser,
     });
 
   } catch (err) {

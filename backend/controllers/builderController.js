@@ -1,4 +1,5 @@
 const db = require("../db");
+const emailService = require("../services/emailService");
 
 // Builder submits verification request
 exports.submitVerification = async (req, res) => {
@@ -55,7 +56,7 @@ exports.getPendingBuilders = async (req, res) => {
 exports.reviewBuilder = async (req, res) => {
   try {
     const { id } = req.params;
-    const { status } = req.body;
+    const { status, rejection_reason } = req.body;
 
     if (!["VERIFIED", "REJECTED"].includes(status)) {
       return res.status(400).json({ error: "Status must be VERIFIED or REJECTED" });
@@ -71,9 +72,22 @@ exports.reviewBuilder = async (req, res) => {
       return res.status(404).json({ error: "Builder not found" });
     }
 
+    const builder = result.rows[0];
+
+    // Trigger email notification asynchronously to the builder's email
+    if (status === "VERIFIED") {
+      emailService.sendBuilderApprovedEmail(builder).catch(err => {
+        console.error("Non-blocking error in sendBuilderApprovedEmail:", err);
+      });
+    } else if (status === "REJECTED") {
+      emailService.sendBuilderRejectedEmail(builder, rejection_reason).catch(err => {
+        console.error("Non-blocking error in sendBuilderRejectedEmail:", err);
+      });
+    }
+
     res.json({
       message: `Builder ${status.toLowerCase()} successfully`,
-      builder: result.rows[0],
+      builder: builder,
     });
 
   } catch (err) {
@@ -346,6 +360,28 @@ if (status === "APPROVED") {
     [property_id, project.total_tokens, project.token_price, project.total_tokens]
   );
 }
+
+    // Trigger project review email notification to builder
+    const builderUserRes = await db.query(
+      `SELECT u.fname, u.lname, u.email, u.company_name
+       FROM builder_projects bp
+       JOIN users u ON bp.builder_id = u.id
+       WHERE bp.id = $1`,
+      [project_id]
+    );
+
+    if (builderUserRes.rows.length > 0) {
+      const builderUser = builderUserRes.rows[0];
+      if (status === "APPROVED") {
+        emailService.sendProjectApprovedEmail(builderUser, result.rows[0]).catch(err => {
+          console.error("Non-blocking error in sendProjectApprovedEmail:", err);
+        });
+      } else if (status === "REJECTED") {
+        emailService.sendProjectRejectedEmail(builderUser, result.rows[0], rejection_reason).catch(err => {
+          console.error("Non-blocking error in sendProjectRejectedEmail:", err);
+        });
+      }
+    }
 
     res.json({
       message: `Project ${status.toLowerCase()} successfully`,

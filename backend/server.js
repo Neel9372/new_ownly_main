@@ -1,4 +1,5 @@
-require("dotenv").config({ path: "../.env" });
+const path = require("path");
+require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
 
 const express = require("express");
 const cors    = require("cors");
@@ -15,10 +16,13 @@ app.use(express.urlencoded({ limit: "50mb", extended: true }));
 // ── DB & SMTP startup (skipped in test environment) ────────────────────────
 if (process.env.NODE_ENV !== "test") {
   const db = require("./db");
+  const { verifySMTP } = require("./config/mail");
 
   db.query("SELECT NOW()")
     .then(res => console.log("DB Connected:", res.rows))
     .catch(err => console.error("DB Error:", err));
+
+  verifySMTP();
 }
 
 // ── Routes ─────────────────────────────────────────────────────────────────
