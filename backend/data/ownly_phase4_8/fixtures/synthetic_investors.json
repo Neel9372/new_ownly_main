@@ -1,0 +1,37 @@
+[
+  {
+    "id": 9001,
+    "fname": "Ananya",
+    "lname": "Verma",
+    "role": "INVESTOR",
+    "kyc_status": "VERIFIED",
+    "id_proof_type": "PAN",
+    "wallet_status": "CONNECTED",
+    "wallet_address": "0xSYNTH0000000000000000000000000000009001",
+    "holdings": [
+      {
+        "property_id": 1001,
+        "tokens_owned": 20,
+        "invested_amount": 100000,
+        "transaction_hash": "0xsynth_inv_9001_1"
+      },
+      {
+        "property_id": 1002,
+        "tokens_owned": 45,
+        "invested_amount": 180000,
+        "transaction_hash": "0xsynth_inv_9001_2"
+      }
+    ]
+  },
+  {
+    "id": 9002,
+    "fname": "Rohan",
+    "lname": "Kulkarni",
+    "role": "INVESTOR",
+    "kyc_status": "SUBMITTED",
+    "id_proof_type": "AADHAAR",
+    "wallet_status": "NOT_CONNECTED",
+    "wallet_address": null,
+    "holdings": []
+  }
+]

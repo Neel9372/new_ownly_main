@@ -49,23 +49,6 @@ export const authAPI = {
     api.get<{ user: LoginResponse['user'] }>('/auth/me'),
 };
 
-// ── Properties ─────────────────────────────────────
-export const propertiesAPI = {
-  getAll: () =>
-    api.get<{ properties: PropertyListing[] }>('/properties'),
-
-  getById: (id: number) =>
-    api.get<PropertyDetail>(`/properties/${id}`),
-
-  add: (data: Record<string, unknown>) =>
-    api.post<{ message: string; property_id: number }>('/properties/add', data),
-
-  searchRera: (query?: string) =>
-    api.get<{ count: number; rera_properties: ReraProperty[] }>('/properties/rera/search', {
-      params: { query }
-    }),
-};
-
 
 // ── Investments ────────────────────────────────────
 export const investmentsAPI = {
@@ -167,6 +150,21 @@ export const rentalAPI = {
 
   getMyIncome: () =>
     api.get('/rental/my-income'),
+};
+
+// ── AI Chat ────────────────────────────────────────────────────────────────
+export const aiAPI = {
+  /** Send a message. Works for guests (no token) and authenticated users. */
+  chat: (data: import('@/types').ChatRequest) =>
+    api.post<import('@/types').ChatResponse>('/ai/chat', data),
+
+  /** List the authenticated user's sessions (most recent first). */
+  getSessions: () =>
+    api.get<{ sessions: import('@/types').ChatSession[] }>('/ai/sessions'),
+
+  /** Load all messages from a specific session. */
+  getSessionMessages: (sessionId: number) =>
+    api.get<{ messages: import('@/types').ChatMessage[] }>(`/ai/sessions/${sessionId}/messages`),
 };
 
 export default api;

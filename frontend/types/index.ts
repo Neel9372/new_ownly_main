@@ -357,3 +357,30 @@ export interface ReraProperty {
   land_area_acres?: number;
 }
 
+// ── AI Chat ────────────────────────────────────────────────────────────────
+export interface ChatMessage {
+  id?: number;
+  role: 'user' | 'assistant';
+  content: string;
+  created_at?: string;
+}
+
+export interface ChatSession {
+  id: number;
+  role_at_creation: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatRequest {
+  message: string;
+  session_id?: number | null;
+  /** Visitors only: conversation history kept in browser memory */
+  guest_history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+}
+
+export interface ChatResponse {
+  reply: string;
+  session_id: number | null;
+  tool_calls: number;
+}

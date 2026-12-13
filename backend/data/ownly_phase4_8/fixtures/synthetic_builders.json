@@ -1,0 +1,67 @@
+[
+  {
+    "builder_id": 8001,
+    "company_name": "Horizon BuildTech Pvt Ltd",
+    "builder_status": "VERIFIED",
+    "rera_number": "SYNTH-BLD-MH-8001",
+    "website": "https://horizon-synth.example",
+    "portfolio_url": "https://horizon-synth.example/projects",
+    "projects": [
+      {
+        "id": 7001,
+        "title": "Horizon Emerald Square",
+        "property_type": "Residential",
+        "location": "Wakad, Pune",
+        "description": "Synthetic pre-construction apartment tower.",
+        "total_funding_goal": 20000000,
+        "funded_amount": 12000000,
+        "funding_deadline": "2026-12-20",
+        "construction_start": "2026-02-01",
+        "expected_completion": "2028-08-31",
+        "total_tokens": 4000,
+        "token_price": 5000,
+        "status": "LIVE"
+      },
+      {
+        "id": 7002,
+        "title": "Horizon Draft Annex",
+        "property_type": "Commercial",
+        "location": "Thane West",
+        "description": "Pending review synthetic commercial project.",
+        "total_funding_goal": 15000000,
+        "funded_amount": 0,
+        "funding_deadline": "2027-03-15",
+        "construction_start": "2027-05-01",
+        "expected_completion": "2029-05-01",
+        "total_tokens": 3000,
+        "token_price": 5000,
+        "status": "PENDING"
+      }
+    ]
+  },
+  {
+    "builder_id": 8002,
+    "company_name": "MetroSpace Developers LLP",
+    "builder_status": "VERIFIED",
+    "rera_number": "SYNTH-BLD-KA-8002",
+    "website": "https://metrospace-synth.example",
+    "portfolio_url": null,
+    "projects": [
+      {
+        "id": 7003,
+        "title": "MetroSpace Tech Arcade",
+        "property_type": "Commercial",
+        "location": "Whitefield, Bengaluru",
+        "description": "Approved pre-construction IT arcade.",
+        "total_funding_goal": 30000000,
+        "funded_amount": 9000000,
+        "funding_deadline": "2027-02-28",
+        "construction_start": "2026-04-15",
+        "expected_completion": "2028-12-31",
+        "total_tokens": 6000,
+        "token_price": 5000,
+        "status": "APPROVED"
+      }
+    ]
+  }
+]

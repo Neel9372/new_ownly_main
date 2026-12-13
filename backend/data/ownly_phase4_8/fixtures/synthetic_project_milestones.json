@@ -1,0 +1,52 @@
+[
+  {
+    "id": 8101,
+    "project_id": 7001,
+    "milestone_name": "Excavation & Piling",
+    "description": "Substructure piling completed.",
+    "funding_percentage": 25,
+    "due_date": "2026-05-01",
+    "status": "COMPLETED",
+    "completed_at": "2026-04-28"
+  },
+  {
+    "id": 8102,
+    "project_id": 7001,
+    "milestone_name": "Plinth & Podium",
+    "description": "Ground podium slab casting.",
+    "funding_percentage": 25,
+    "due_date": "2026-08-01",
+    "status": "COMPLETED",
+    "completed_at": "2026-07-29"
+  },
+  {
+    "id": 8103,
+    "project_id": 7001,
+    "milestone_name": "Superstructure 15 Floors",
+    "description": "Core structural frame.",
+    "funding_percentage": 30,
+    "due_date": "2027-02-01",
+    "status": "PENDING",
+    "completed_at": null
+  },
+  {
+    "id": 8104,
+    "project_id": 7001,
+    "milestone_name": "Finishing & Handover Prep",
+    "description": "MEP and interior fit-outs.",
+    "funding_percentage": 20,
+    "due_date": "2028-05-01",
+    "status": "PENDING",
+    "completed_at": null
+  },
+  {
+    "id": 8105,
+    "project_id": 7003,
+    "milestone_name": "Site Clearance & Mobilization",
+    "description": "Site readiness.",
+    "funding_percentage": 20,
+    "due_date": "2026-09-01",
+    "status": "PENDING",
+    "completed_at": null
+  }
+]

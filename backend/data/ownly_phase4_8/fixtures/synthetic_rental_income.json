@@ -1,0 +1,26 @@
+[
+  {
+    "id": 6001,
+    "property_id": 1001,
+    "total_rental_amount": 480000,
+    "month": "May",
+    "year": 2026,
+    "distributed_at": "2026-05-31"
+  },
+  {
+    "id": 6002,
+    "property_id": 1002,
+    "total_rental_amount": 900000,
+    "month": "June",
+    "year": 2026,
+    "distributed_at": "2026-06-30"
+  },
+  {
+    "id": 6003,
+    "property_id": 1003,
+    "total_rental_amount": 600000,
+    "month": "June",
+    "year": 2026,
+    "distributed_at": "2026-06-30"
+  }
+]
