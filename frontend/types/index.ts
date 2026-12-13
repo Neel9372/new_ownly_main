@@ -80,6 +80,8 @@ export interface PropertyFunding {
   investor_count: number;
   funding_closing_date: string;
   current_valuation: number;
+  current_nav?: number;
+  last_valuation_date?: string;
   total_tokens_sold: number;
   total_tokens_remaining: number;
 }
@@ -130,6 +132,9 @@ export interface PropertyListing {
   total_tokens: number;
   token_price: number;
   funding_percentage: number;
+  current_valuation?: number;
+  current_nav?: number;
+  last_valuation_date?: string;
   // Joined media
   image_url: string;
   investment_tag: string;
@@ -209,6 +214,11 @@ export interface Investment {
   property_status?: string;
   token_price?: number;
   total_tokens?: number;
+  current_valuation?: number;
+  current_nav?: number;
+  current_value?: number;
+  unrealized_pl?: number;
+  return_percentage?: number;
   funding_percentage?: number;
   gross_yield?: number;
   net_yield?: number;
@@ -281,6 +291,47 @@ export interface PortfolioSummary {
   total_invested: number;
   total_tokens_owned: number;
   total_properties: number;
+  total_current_value?: number;
+  total_pl?: number;
+  total_return_percentage?: number;
+  average_yield?: number | null;
+  weighted_yield?: number | null;
+  total_yield_yr?: number;
+}
+
+// ── Valuation History ─────────────────────────────
+export interface ValuationHistory {
+  id: number;
+  property_id: number;
+  previous_valuation: number;
+  new_valuation: number;
+  previous_nav?: number;
+  new_nav?: number;
+  source: string;
+  admin_id?: number;
+  notes?: string;
+  created_at: string;
+  admin_fname?: string;
+  admin_lname?: string;
+  admin_email?: string;
+}
+
+export interface ValuationUpdateResponse {
+  message: string;
+  valuation: {
+    property_id: number;
+    title: string;
+    previous_valuation: number;
+    current_valuation: number;
+    previous_nav: number;
+    current_nav: number;
+    total_tokens: number;
+    price_appreciation_pct: number;
+    affected_investors: number;
+    total_tokens_held: number;
+    history_id: number;
+    updated_at: string;
+  };
 }
 
 // ── Auth ───────────────────────────────────────────

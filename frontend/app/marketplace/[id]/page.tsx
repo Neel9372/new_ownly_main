@@ -20,7 +20,7 @@ export default function PropertyDetailPage() {
   const propertyId = Number(params.id);
   
   const { user } = useAuth();
-  const { signer, connect } = useWallet();
+  const { signer, connect, ensureAmoyNetwork, refreshBalance } = useWallet();
 
   const [data, setData] = useState<PropertyDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -90,6 +90,14 @@ export default function PropertyDetailPage() {
       return;
     }
 
+    // Ensure MetaMask is on Polygon Amoy Testnet before sending transaction
+    try {
+      activeSigner = await ensureAmoyNetwork();
+    } catch (netErr: any) {
+      setInvestError(netErr?.message || 'Please switch MetaMask to Polygon Amoy Testnet (Chain ID 80002).');
+      return;
+    }
+
     try {
       const address = await activeSigner.getAddress();
       await authAPI.connectWallet(address);
@@ -113,7 +121,7 @@ export default function PropertyDetailPage() {
     setIsInvesting(true);
 
     try {
-      const demoMaticAmount = (tokensToBuy * 1.05).toFixed(4);
+      const demoMaticAmount = (tokensToBuy * 0.00105).toFixed(5);
       const onChainId = (data!.property as any)?.on_chain_property_id || null;
 
       if (!onChainId) {
@@ -122,7 +130,7 @@ export default function PropertyDetailPage() {
       }
 
       // 1. Invoke MetaMask Smart Contract Transaction (Pops up MetaMask Window)
-      const receipt = await investOnChain(activeSigner, propertyId, demoMaticAmount, Number(onChainId));
+      const receipt = await investOnChain(activeSigner, propertyId, demoMaticAmount, Number(onChainId), tokensToBuy);
       
       if (!receipt || !receipt.hash) {
         throw new Error("MetaMask did not return a valid transaction hash.");
@@ -139,15 +147,16 @@ export default function PropertyDetailPage() {
 
       setInvestSuccess(txHash);
       fetchProperty(); // Refresh data
+      refreshBalance();
       
     } catch (err: any) {
       console.error("Investment Error:", err);
       let errorMsg = err.response?.data?.error || err.message || 'Investment failed';
       
-      if (err.code === 4001 || errorMsg.includes('user rejected') || errorMsg.includes('User denied')) {
+      if (err.code === 4001 || err.code === 'ACTION_REJECTED' || errorMsg.includes('user rejected') || errorMsg.includes('User denied')) {
         errorMsg = 'Transaction cancelled in MetaMask.';
-      } else if (errorMsg.includes('insufficient funds')) {
-        errorMsg = 'Insufficient testnet MATIC in your wallet for gas/investment. Use the Faucet button in the top navigation to get free testnet MATIC!';
+      } else if (errorMsg.toLowerCase().includes('insufficient funds')) {
+        errorMsg = 'Insufficient testnet MATIC on Polygon Amoy for gas/investment. Use the Faucet button in the top navigation to get free testnet MATIC!';
       }
 
       setInvestError(errorMsg);

@@ -107,6 +107,8 @@ CREATE TABLE property_funding (
     investor_count INT DEFAULT 0,
     funding_closing_date DATE,
     current_valuation NUMERIC,
+    current_nav NUMERIC,
+    last_valuation_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     total_tokens_sold NUMERIC DEFAULT 0,
     total_tokens_remaining NUMERIC DEFAULT 0
 );
@@ -269,4 +271,20 @@ CREATE TABLE rental_distributions (
     month VARCHAR(20),
     year INT,
     distributed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- =====================
+-- PROPERTY VALUATION HISTORY
+-- =====================
+CREATE TABLE property_valuation_history (
+    id SERIAL PRIMARY KEY,
+    property_id INT REFERENCES properties(id) ON DELETE CASCADE NOT NULL,
+    previous_valuation NUMERIC NOT NULL,
+    new_valuation NUMERIC NOT NULL,
+    previous_nav NUMERIC,
+    new_nav NUMERIC,
+    source VARCHAR(100) DEFAULT 'MANUAL_ADMIN',
+    admin_id INT REFERENCES users(id),
+    notes TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );

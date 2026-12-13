@@ -13,6 +13,7 @@ interface WalletContextType {
   connect: () => Promise<string>;
   disconnect: () => void;
   refreshBalance: () => Promise<void>;
+  ensureAmoyNetwork: () => Promise<JsonRpcSigner>;
 }
 
 const WalletContext = createContext<WalletContextType | undefined>(undefined);
@@ -36,6 +37,47 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [maticBalance, setMaticBalance] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
 
+  const ensureAmoyNetwork = useCallback(async (): Promise<JsonRpcSigner> => {
+    const ethereum = getEthereum();
+    if (!ethereum) {
+      throw new Error('MetaMask is not detected.');
+    }
+
+    const targetChainHex = `0x${CHAIN_ID.toString(16)}`;
+    const currentChainHex = await ethereum.request({ method: 'eth_chainId' });
+
+    if (currentChainHex?.toLowerCase() !== targetChainHex.toLowerCase()) {
+      try {
+        await ethereum.request({
+          method: 'wallet_switchEthereumChain',
+          params: [{ chainId: targetChainHex }],
+        });
+      } catch (switchErr: any) {
+        if (switchErr.code === 4902) {
+          await ethereum.request({
+            method: 'wallet_addEthereumChain',
+            params: [{
+              chainId: targetChainHex,
+              chainName: 'Polygon Amoy Testnet',
+              nativeCurrency: { name: 'MATIC', symbol: 'MATIC', decimals: 18 },
+              rpcUrls: ['https://polygon-amoy-bor-rpc.publicnode.com', 'https://rpc.ankr.com/polygon_amoy'],
+              blockExplorerUrls: ['https://amoy.polygonscan.com'],
+            }],
+          });
+        } else if (switchErr.code === 4001) {
+          throw new Error('Please switch MetaMask to Polygon Amoy Testnet (Chain ID 80002) to continue.');
+        } else {
+          throw switchErr;
+        }
+      }
+    }
+
+    const updatedProvider = new BrowserProvider(ethereum);
+    const updatedSigner = await updatedProvider.getSigner();
+    setSigner(updatedSigner);
+    return updatedSigner;
+  }, []);
+
   const refreshBalance = useCallback(async () => {
     if (!address) {
       setMaticBalance(null);
@@ -44,6 +86,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     try {
       const ethereum = getEthereum();
       if (ethereum) {
+        const currentChainHex = await ethereum.request({ method: 'eth_chainId' });
+        if (currentChainHex?.toLowerCase() !== `0x${CHAIN_ID.toString(16)}`.toLowerCase()) {
+          setMaticBalance(null);
+          return;
+        }
         const provider = new BrowserProvider(ethereum);
         const balWei = await provider.getBalance(address);
         const formatted = Number(formatEther(balWei)).toFixed(3);
@@ -67,6 +114,48 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     if (address) {
       refreshBalance();
     }
+  }, [address, refreshBalance]);
+
+  // Keep wallet state in sync when user changes account or network in MetaMask
+  useEffect(() => {
+    const ethereum = getEthereum();
+    if (!ethereum?.on) return;
+
+    const handleAccountsChanged = async (accounts: string[]) => {
+      if (!accounts || accounts.length === 0) {
+        setAddress(null);
+        setSigner(null);
+        setMaticBalance(null);
+        return;
+      }
+      try {
+        const provider = new BrowserProvider(ethereum);
+        const s = await provider.getSigner();
+        setAddress(accounts[0]);
+        setSigner(s);
+      } catch {
+        setAddress(accounts[0]);
+      }
+    };
+
+    const handleChainChanged = async () => {
+      if (!address) return;
+      try {
+        const provider = new BrowserProvider(ethereum);
+        const s = await provider.getSigner();
+        setSigner(s);
+        await refreshBalance();
+      } catch {
+        setMaticBalance(null);
+      }
+    };
+
+    ethereum.on('accountsChanged', handleAccountsChanged);
+    ethereum.on('chainChanged', handleChainChanged);
+    return () => {
+      ethereum.removeListener?.('accountsChanged', handleAccountsChanged);
+      ethereum.removeListener?.('chainChanged', handleChainChanged);
+    };
   }, [address, refreshBalance]);
 
   const connect = useCallback(async (): Promise<string> => {
@@ -100,34 +189,16 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       }
 
 
-      const provider = new BrowserProvider(ethereum);
-
-      // Update or add working Polygon Amoy network RPC in MetaMask
-      try {
-        await ethereum.request({
-          method: 'wallet_addEthereumChain',
-          params: [{
-            chainId: `0x${CHAIN_ID.toString(16)}`,
-            chainName: 'Polygon Amoy Testnet',
-            nativeCurrency: { name: 'MATIC', symbol: 'MATIC', decimals: 18 },
-            rpcUrls: ['https://polygon-amoy.drpc.org', 'https://rpc.ankr.com/polygon_amoy'],
-            blockExplorerUrls: ['https://amoy.polygonscan.com'],
-          }],
-        });
-      } catch {
-        // Continue if network is already added or user rejects switch
-      }
-
-
-      const updatedProvider = new BrowserProvider(ethereum);
-      const s = await updatedProvider.getSigner();
+      // Switch to or add Polygon Amoy network in MetaMask
+      const s = await ensureAmoyNetwork();
       const addr = accounts[0] || (await s.getAddress());
 
       setSigner(s);
       setAddress(addr);
 
-      // Fetch balance safely
+      // Fetch balance safely on Polygon Amoy
       try {
+        const updatedProvider = new BrowserProvider(ethereum);
         const balWei = await updatedProvider.getBalance(addr);
         setMaticBalance(Number(formatEther(balWei)).toFixed(3));
       } catch {
@@ -145,7 +216,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsConnecting(false);
     }
-  }, []);
+  }, [ensureAmoyNetwork]);
 
   const disconnect = useCallback(() => {
     setAddress(null);
@@ -154,7 +225,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <WalletContext.Provider value={{ address, signer, maticBalance, isConnecting, connect, disconnect, refreshBalance }}>
+    <WalletContext.Provider value={{ address, signer, maticBalance, isConnecting, connect, disconnect, refreshBalance, ensureAmoyNetwork }}>
       {children}
     </WalletContext.Provider>
   );

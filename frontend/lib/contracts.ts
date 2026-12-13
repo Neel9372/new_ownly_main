@@ -1,8 +1,8 @@
 /* ═══════════════════════════════════════════════════
    OWNLY — Contract Integration
    ═══════════════════════════════════════════════════ */
-import { Contract, JsonRpcSigner, Interface, parseEther } from 'ethers';
-import { CONTRACT_ADDRESSES } from './constants';
+import { Contract, JsonRpcProvider, JsonRpcSigner, Interface, parseEther, parseUnits } from 'ethers';
+import { CHAIN_ID, CONTRACT_ADDRESSES } from './constants';
 
 // Minimal ABI for OwnlyProperty functions used by the frontend
 const OWNLY_PROPERTY_ABI = [
@@ -34,7 +34,8 @@ export async function investOnChain(
   signer: JsonRpcSigner,
   dbPropertyId: number,
   amountInEth: string,
-  onChainPropertyId?: number | null
+  onChainPropertyId?: number | null,
+  tokensToBuy?: number
 ) {
   const onChainId = onChainPropertyId || 0;
 
@@ -42,20 +43,59 @@ export async function investOnChain(
     throw new Error('Property on-chain ID not found.');
   }
 
+  const network = await signer.provider?.getNetwork();
+  if (network && Number(network.chainId) !== CHAIN_ID) {
+    throw new Error(`Wrong network (Chain ID ${network.chainId}). Please switch MetaMask to Polygon Amoy Testnet (Chain ID ${CHAIN_ID}).`);
+  }
+
+  // Compute exact MATIC value from the property's on-chain NAV (supports both 1 MATIC and 0.001 MATIC properties)
+  const readProvider = new JsonRpcProvider('https://polygon-amoy-bor-rpc.publicnode.com', CHAIN_ID, { staticNetwork: true });
+  let valueWei = parseEther(amountInEth);
+  if (tokensToBuy && tokensToBuy > 0) {
+    try {
+      const readContract = new Contract(CONTRACT_ADDRESSES.OwnlyProperty, OWNLY_PROPERTY_ABI, readProvider);
+      const prop = await readContract.properties(onChainId);
+      const totalVal = BigInt(prop.totalValue);
+      const totalTok = BigInt(prop.totalTokens);
+      if (totalTok > BigInt(0) && totalVal > BigInt(0)) {
+        const navWei = totalVal / totalTok;
+        // Add 5% buffer to cover the 2% platform fee + rounding
+        valueWei = (navWei * BigInt(tokensToBuy) * BigInt(105)) / BigInt(100);
+      }
+    } catch {
+      // Fall back to amountInEth (0.00105 MATIC/token) if read RPC is temporarily unavailable
+    }
+  }
+
+  // Fetch live Amoy fee data so maxFeePerGas is never below baseFee + 25 Gwei min tip
+  let maxPriorityFeePerGas = parseUnits('35', 'gwei');
+  let maxFeePerGas = parseUnits('100', 'gwei');
+  try {
+    const feeData = await readProvider.getFeeData();
+    if (feeData.maxPriorityFeePerGas && feeData.maxPriorityFeePerGas > maxPriorityFeePerGas) {
+      maxPriorityFeePerGas = feeData.maxPriorityFeePerGas;
+    }
+    if (feeData.maxFeePerGas && feeData.maxFeePerGas > maxFeePerGas) {
+      maxFeePerGas = (feeData.maxFeePerGas * BigInt(120)) / BigInt(100);
+    }
+  } catch {
+    // Use safe 35 Gwei tip / 100 Gwei max fee defaults
+  }
+
   const encodedData = propertyInterface.encodeFunctionData('invest', [onChainId]);
 
-  // Send transaction payload directly to MetaMask with 30 Gwei tip cap (above Amoy 25 Gwei requirement)
+  // Send transaction payload directly to MetaMask
   const tx = await signer.sendTransaction({
     to: CONTRACT_ADDRESSES.OwnlyProperty,
     data: encodedData,
-    value: parseEther(amountInEth),
+    value: valueWei,
     gasLimit: 300000,
-    maxPriorityFeePerGas: parseEther("0.000000030"), // 30 Gwei (> 25 Gwei min required)
-    maxFeePerGas: parseEther("0.000000045"),         // 45 Gwei max fee
+    maxPriorityFeePerGas,
+    maxFeePerGas,
   });
 
-
-  const receipt = await tx.wait();
+  // Poll confirmation via reliable publicnode RPC (avoids MetaMask RPC timeouts)
+  const receipt = await readProvider.waitForTransaction(tx.hash, 1, 90000);
   return receipt;
 }
 

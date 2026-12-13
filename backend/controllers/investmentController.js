@@ -163,6 +163,8 @@ exports.getMyPortfolio = async (req, res) => {
     const result = await db.query(
       `SELECT 
         i.id,
+        i.user_id,
+        i.property_id,
         i.tokens_owned,
         i.invested_amount,
         i.transaction_hash,
@@ -174,12 +176,69 @@ exports.getMyPortfolio = async (req, res) => {
         pf.token_price,
         pf.total_tokens,
         pf.funding_percentage,
+        COALESCE(pf.current_valuation, pf.token_price * pf.total_tokens) as current_valuation,
+        COALESCE(
+          pf.current_nav,
+          CASE 
+            WHEN pf.total_tokens > 0 AND pf.current_valuation IS NOT NULL 
+            THEN ROUND(pf.current_valuation / pf.total_tokens, 2)
+            ELSE pf.token_price 
+          END,
+          0
+        ) as current_nav,
+        ROUND(
+          i.tokens_owned * COALESCE(
+            pf.current_nav,
+            CASE 
+              WHEN pf.total_tokens > 0 AND pf.current_valuation IS NOT NULL 
+              THEN pf.current_valuation / pf.total_tokens
+              ELSE pf.token_price 
+            END,
+            0
+          ),
+          2
+        ) as current_value,
+        ROUND(
+          (i.tokens_owned * COALESCE(
+            pf.current_nav,
+            CASE 
+              WHEN pf.total_tokens > 0 AND pf.current_valuation IS NOT NULL 
+              THEN pf.current_valuation / pf.total_tokens
+              ELSE pf.token_price 
+            END,
+            0
+          )) - i.invested_amount,
+          2
+        ) as unrealized_pl,
+        CASE 
+          WHEN i.invested_amount > 0 THEN 
+            ROUND(
+              (((i.tokens_owned * COALESCE(
+                pf.current_nav,
+                CASE 
+                  WHEN pf.total_tokens > 0 AND pf.current_valuation IS NOT NULL 
+                  THEN pf.current_valuation / pf.total_tokens
+                  ELSE pf.token_price 
+                END,
+                0
+              )) - i.invested_amount) / i.invested_amount) * 100,
+              2
+            )
+          ELSE 0 
+        END as return_percentage,
         pfi.gross_yield,
         pfi.net_yield,
         pfi.predicted_roi,
         pm.image_url,
-        ROUND((i.tokens_owned::NUMERIC / pf.total_tokens) * 100, 4) as ownership_percentage,
-        ROUND(i.tokens_owned * pfi.net_yield / 100 * pf.token_price, 2) as estimated_annual_return
+        ROUND((i.tokens_owned::NUMERIC / NULLIF(pf.total_tokens, 0)) * 100, 4) as ownership_percentage,
+        ROUND(
+          i.tokens_owned * COALESCE(pfi.net_yield, 0) / 100 * COALESCE(
+            pf.current_nav,
+            pf.token_price,
+            0
+          ),
+          2
+        ) as estimated_annual_return
        FROM investments i
        JOIN properties p ON i.property_id = p.id
        LEFT JOIN property_funding pf ON p.id = pf.property_id
@@ -190,20 +249,89 @@ exports.getMyPortfolio = async (req, res) => {
       [user_id]
     );
 
-    // Calculate totals
-    const totalInvested = result.rows.reduce(
-      (sum, inv) => sum + parseFloat(inv.invested_amount), 0
-    );
-    const totalTokens = result.rows.reduce(
-      (sum, inv) => sum + parseInt(inv.tokens_owned), 0
-    );
+    // Calculate totals with safe numeric parsing
+    let totalInvested = 0;
+    let totalCurrentValue = 0;
+    let totalTokens = 0;
+    let totalYieldYr = 0;
+    let validYieldWeightSum = 0;
+    let validInvestedForYield = 0;
+    let validYieldSum = 0;
+    let validYieldCount = 0;
+
+    const portfolio = result.rows.map(inv => {
+      const tokensOwned = parseInt(inv.tokens_owned, 10) || 0;
+      const investedAmount = parseFloat(inv.invested_amount) || 0;
+      const currentNav = parseFloat(inv.current_nav) || 0;
+      const currentValue = parseFloat(inv.current_value) || 0;
+      const unrealizedPl = parseFloat(inv.unrealized_pl) || 0;
+      const returnPercentage = parseFloat(inv.return_percentage) || 0;
+      const grossYield = (inv.gross_yield !== null && inv.gross_yield !== undefined && !isNaN(parseFloat(inv.gross_yield)))
+        ? parseFloat(inv.gross_yield)
+        : null;
+      const netYield = (inv.net_yield !== null && inv.net_yield !== undefined && !isNaN(parseFloat(inv.net_yield)))
+        ? parseFloat(inv.net_yield)
+        : null;
+      const estimatedAnnualReturn = parseFloat(inv.estimated_annual_return) || 0;
+
+      totalInvested += investedAmount;
+      totalCurrentValue += currentValue;
+      totalTokens += tokensOwned;
+      totalYieldYr += estimatedAnnualReturn;
+
+      if (grossYield !== null) {
+        validYieldSum += grossYield;
+        validYieldCount += 1;
+        if (investedAmount > 0) {
+          validYieldWeightSum += grossYield * investedAmount;
+          validInvestedForYield += investedAmount;
+        }
+      }
+
+      return {
+        ...inv,
+        tokens_owned: tokensOwned,
+        invested_amount: investedAmount,
+        token_price: parseFloat(inv.token_price) || 0,
+        current_valuation: parseFloat(inv.current_valuation) || 0,
+        current_nav: currentNav,
+        current_value: currentValue,
+        unrealized_pl: unrealizedPl,
+        return_percentage: returnPercentage,
+        gross_yield: grossYield,
+        net_yield: netYield,
+        estimated_annual_return: estimatedAnnualReturn,
+        ownership_percentage: parseFloat(inv.ownership_percentage) || 0,
+      };
+    });
+
+    totalInvested = parseFloat(totalInvested.toFixed(2));
+    totalCurrentValue = parseFloat(totalCurrentValue.toFixed(2));
+    const totalPl = parseFloat((totalCurrentValue - totalInvested).toFixed(2));
+    const totalReturnPercentage = totalInvested > 0
+      ? parseFloat(((totalPl / totalInvested) * 100).toFixed(2))
+      : 0;
+
+    const averageYield = validYieldCount > 0
+      ? parseFloat((validYieldSum / validYieldCount).toFixed(2))
+      : null;
+
+    const weightedYield = validInvestedForYield > 0
+      ? parseFloat((validYieldWeightSum / validInvestedForYield).toFixed(2))
+      : averageYield;
 
     res.json({
-      portfolio: result.rows,
+      portfolio,
       summary: {
         total_invested: totalInvested,
+        total_current_value: totalCurrentValue,
         total_tokens_owned: totalTokens,
-        total_properties: result.rows.length,
+        total_properties: portfolio.length,
+        total_pl: totalPl,
+        total_return_percentage: totalReturnPercentage,
+        average_yield: averageYield,
+        weighted_yield: weightedYield,
+        total_yield_yr: parseFloat(totalYieldYr.toFixed(2)),
       }
     });
 

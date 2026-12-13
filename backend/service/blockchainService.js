@@ -22,7 +22,9 @@ const OwnlyTokenABI = require("../contracts/OwnlyToken.json").abi;
 
 // ─── Provider & Wallet Setup ─────────────────────────────
 const provider = new ethers.JsonRpcProvider(
-  process.env.AMOY_RPC_URL || "https://polygon-amoy.drpc.org"
+  process.env.AMOY_RPC_URL || "https://polygon-amoy-bor-rpc.publicnode.com",
+  80002,
+  { staticNetwork: true }
 );
 
 
@@ -58,14 +60,14 @@ async function createPropertyOnChain(name, location, dbPropertyId, totalValue, t
   try {
     console.log(`\n📦 Creating property on-chain: ${name}`);
     
+    const totalMaticValue = (Number(totalTokens) * 0.001).toFixed(6);
     const tx = await propertyContract.createProperty(
       name,
       location,
       dbPropertyId,
-      // DEMO FIX: Override totalValue in INR to equal totalTokens.
-      // This forces the on-chain NAV calculation (totalValue / totalTokens) to exactly 1 MATIC.
-      // Otherwise, passing 18,600,000 INR causes the contract to demand 3720 MATIC per token!
-      ethers.parseEther(totalTokens.toString()), // Force 1 Token = 1 MATIC
+      // DEMO FIX: Set on-chain NAV (totalValue / totalTokens) to 0.001 MATIC per token
+      // so test wallets with a few MATIC can run hundreds of demo purchases.
+      ethers.parseEther(totalMaticValue),
       totalTokens,
       tokenSymbol
     );

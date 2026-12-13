@@ -5,8 +5,8 @@ import { propertiesAPI, adminAPI } from '@/lib/api';
 import Badge from '@/components/Badge';
 import ProgressBar from '@/components/ProgressBar';
 import { formatINR } from '@/lib/constants';
-import { Building2, Plus, Trash2, Search, X, Globe, ShieldCheck, Sparkles, CheckCircle2, ArrowRight } from 'lucide-react';
-import type { PropertyListing, ReraProperty } from '@/types';
+import { Building2, Plus, Trash2, Search, X, Globe, ShieldCheck, Sparkles, CheckCircle2, ArrowRight, TrendingUp, History } from 'lucide-react';
+import type { PropertyListing, ReraProperty, ValuationHistory } from '@/types';
 
 export default function PropertiesSection() {
   const [properties, setProperties] = useState<PropertyListing[]>([]);
@@ -34,6 +34,17 @@ export default function PropertiesSection() {
   const [loadingRera, setLoadingRera] = useState(false);
   const [selectedReraProp, setSelectedReraProp] = useState<ReraProperty | null>(null);
   const [importSuccessMsg, setImportSuccessMsg] = useState<string | null>(null);
+
+  // Dynamic Valuation Modal State
+  const [valuationModalProp, setValuationModalProp] = useState<PropertyListing | null>(null);
+  const [newValuationInput, setNewValuationInput] = useState('');
+  const [valuationNotes, setValuationNotes] = useState('');
+  const [valuationSource, setValuationSource] = useState('Quarterly Appraisal');
+  const [valuationLoading, setValuationLoading] = useState(false);
+  const [valuationSuccess, setValuationSuccess] = useState<string | null>(null);
+  const [valuationError, setValuationError] = useState<string | null>(null);
+  const [valuationHistory, setValuationHistory] = useState<ValuationHistory[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   useEffect(() => { 
     fetchProperties(); 
@@ -72,6 +83,62 @@ export default function PropertiesSection() {
   const handleOpenManualForm = () => {
     setShowAddForm(true);
     setShowReraSection(false);
+  };
+
+  const handleOpenValuationModal = async (prop: PropertyListing) => {
+    setValuationModalProp(prop);
+    setNewValuationInput(String(prop.current_valuation || prop.property_price || ''));
+    setValuationNotes('');
+    setValuationSource('Quarterly Appraisal');
+    setValuationSuccess(null);
+    setValuationError(null);
+    setHistoryLoading(true);
+    try {
+      const res = await propertiesAPI.getValuationHistory(prop.id);
+      setValuationHistory(res.data.history || []);
+    } catch (e) {
+      console.error(e);
+      setValuationHistory([]);
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const handleUpdateValuation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!valuationModalProp) return;
+    const val = Number(newValuationInput);
+    if (!val || isNaN(val) || val <= 0) {
+      setValuationError('Please enter a valid positive valuation amount');
+      return;
+    }
+
+    setValuationLoading(true);
+    setValuationError(null);
+    setValuationSuccess(null);
+
+    try {
+      const res = await propertiesAPI.updateValuation(valuationModalProp.id, {
+        current_valuation: val,
+        notes: valuationNotes,
+        source: valuationSource,
+      });
+
+      setValuationSuccess(`Valuation updated to ${formatINR(val)}! NAV per token is now ${formatINR(res.data.valuation.current_nav)}.`);
+      
+      // Refresh properties list to show latest valuation & NAV
+      await fetchProperties();
+
+      // Refresh history list
+      const histRes = await propertiesAPI.getValuationHistory(valuationModalProp.id);
+      setValuationHistory(histRes.data.history || []);
+    } catch (err: unknown) {
+      console.error(err);
+      const axiosErr = err as { response?: { data?: { error?: string } } };
+      setValuationError(axiosErr.response?.data?.error || 'Failed to update property valuation');
+    } finally {
+      setValuationLoading(false);
+    }
   };
 
   const handleAdd = async (e: React.FormEvent) => {
@@ -521,22 +588,258 @@ export default function PropertiesSection() {
                   <h3 className="font-heading font-semibold text-lg text-white">{p.title}</h3>
                   <span className="text-xs text-[var(--text-secondary)]">📍 {p.location} · {p.developer}</span>
                 </div>
-                <div className="grid grid-cols-3 gap-8">
-                  <div><span className="uppercase-label text-[10px]">PRICE</span><div className="font-heading font-semibold text-white mt-1">{formatINR(Number(p.property_price))}</div></div>
-                  <div><span className="uppercase-label text-[10px]">YIELD</span><div className="font-heading font-semibold mt-1" style={{ color: 'var(--green)' }}>{Number(p.gross_yield)}%</div></div>
-                  <div><span className="uppercase-label text-[10px]">FUNDED</span><div className="font-heading font-semibold text-white mt-1">{Number(p.funding_percentage).toFixed(0)}%</div></div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-6">
+                  <div>
+                    <span className="uppercase-label text-[10px]">VALUATION</span>
+                    <div className="font-heading font-semibold text-white mt-1">
+                      {formatINR(Number(p.current_valuation || p.property_price))}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="uppercase-label text-[10px]">NAV / TOKEN</span>
+                    <div className="font-heading font-semibold mt-1" style={{ color: 'var(--gold)' }}>
+                      {formatINR(Number(p.current_nav || p.token_price || 0))}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="uppercase-label text-[10px]">YIELD</span>
+                    <div className="font-heading font-semibold mt-1" style={{ color: 'var(--green)' }}>
+                      {Number(p.gross_yield)}%
+                    </div>
+                  </div>
+                  <div>
+                    <span className="uppercase-label text-[10px]">FUNDED</span>
+                    <div className="font-heading font-semibold text-white mt-1">
+                      {Number(p.funding_percentage).toFixed(0)}%
+                    </div>
+                  </div>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex gap-2 items-center flex-wrap">
+                  <button
+                    onClick={() => handleOpenValuationModal(p)}
+                    className="btn-outline !py-2 !px-3.5 text-xs flex items-center gap-1.5 font-medium"
+                    style={{ borderColor: 'var(--gold)', color: 'var(--gold)' }}
+                  >
+                    <TrendingUp size={13} /> Update Valuation
+                  </button>
                   {deleteConfirm === p.id ? (
                     <><button onClick={() => handleDelete(p.id)} className="btn-danger !py-2 !px-4 text-xs">Confirm</button><button onClick={() => setDeleteConfirm(null)} className="btn-outline !py-2 !px-4 text-xs">Cancel</button></>
                   ) : (
-                    <button onClick={() => setDeleteConfirm(p.id)} className="btn-outline !py-2 !px-4 text-xs" style={{ borderColor: 'var(--red)', color: 'var(--red)' }}><Trash2 size={12} /> Remove</button>
+                    <button onClick={() => setDeleteConfirm(p.id)} className="btn-outline !py-2 !px-3.5 text-xs" style={{ borderColor: 'var(--red)', color: 'var(--red)' }}><Trash2 size={12} /> Remove</button>
                   )}
                 </div>
               </div>
               <div className="mt-4"><ProgressBar percentage={Number(p.funding_percentage)} height={4} /></div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* ═══════════ VALUATION UPDATE MODAL ═══════════ */}
+      {valuationModalProp && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+          onClick={() => { setValuationModalProp(null); setValuationSuccess(null); setValuationError(null); }}
+        >
+          <div 
+            className="ownly-card w-full max-w-xl mx-auto max-h-[90vh] overflow-y-auto"
+            onClick={e => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-start justify-between pb-4 border-b border-[var(--border-card)] mb-6">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[var(--gold)]">
+                  <TrendingUp size={22} />
+                </div>
+                <div>
+                  <h3 className="font-heading font-semibold text-xl text-white">Update Property Valuation</h3>
+                  <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                    {valuationModalProp.title} · {valuationModalProp.location}
+                  </p>
+                </div>
+              </div>
+              <button 
+                onClick={() => { setValuationModalProp(null); setValuationSuccess(null); setValuationError(null); }}
+                className="text-[var(--text-muted)] hover:text-white transition-colors p-1"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Current Metrics Card */}
+            <div className="grid grid-cols-3 gap-3 p-4 rounded-xl bg-[var(--bg-input)] border border-[var(--border-card)] mb-6 text-xs">
+              <div>
+                <span className="text-[var(--text-secondary)] block text-[10px] uppercase-label">Current Valuation</span>
+                <span className="font-heading font-bold text-white text-base mt-1 block">
+                  {formatINR(Number(valuationModalProp.current_valuation || valuationModalProp.property_price))}
+                </span>
+              </div>
+              <div>
+                <span className="text-[var(--text-secondary)] block text-[10px] uppercase-label">Total Tokens</span>
+                <span className="font-heading font-bold text-white text-base mt-1 block font-mono">
+                  {Number(valuationModalProp.total_tokens).toLocaleString()}
+                </span>
+              </div>
+              <div>
+                <span className="text-[var(--text-secondary)] block text-[10px] uppercase-label">Current NAV / Token</span>
+                <span className="font-heading font-bold text-base mt-1 block" style={{ color: 'var(--gold)' }}>
+                  {formatINR(Number(valuationModalProp.current_nav || valuationModalProp.token_price || 0))}
+                </span>
+              </div>
+            </div>
+
+            {/* Success / Error alerts */}
+            {valuationSuccess && (
+              <div className="mb-5 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
+                <CheckCircle2 size={16} className="shrink-0" />
+                <span>{valuationSuccess}</span>
+              </div>
+            )}
+            {valuationError && (
+              <div className="mb-5 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                <X size={16} className="shrink-0" />
+                <span>{valuationError}</span>
+              </div>
+            )}
+
+            {/* Update Form */}
+            <form onSubmit={handleUpdateValuation} className="space-y-5">
+              <div>
+                <label className="uppercase-label block mb-2 text-[10px]">
+                  New Property Valuation (₹) <span className="text-amber-400">*</span>
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="1"
+                  required
+                  value={newValuationInput}
+                  onChange={e => setNewValuationInput(e.target.value)}
+                  placeholder="e.g. 11000000"
+                  className="ownly-input text-base font-mono"
+                />
+              </div>
+
+              {/* Real-time NAV Preview */}
+              {(() => {
+                const val = Number(newValuationInput);
+                const totalTokens = Number(valuationModalProp.total_tokens) || 1;
+                const prevVal = Number(valuationModalProp.current_valuation || valuationModalProp.property_price) || 0;
+                if (!val || val <= 0) return null;
+
+                const projectedNav = val / totalTokens;
+                const prevNav = Number(valuationModalProp.current_nav || valuationModalProp.token_price) || (prevVal / totalTokens);
+                const appreciation = prevVal > 0 ? ((val - prevVal) / prevVal) * 100 : 0;
+
+                return (
+                  <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-500/5 space-y-2">
+                    <span className="uppercase-label-gold text-[10px] block">Live NAV & Appreciation Projection</span>
+                    <div className="grid grid-cols-2 gap-4 pt-1">
+                      <div>
+                        <span className="text-[11px] text-[var(--text-secondary)]">Projected NAV per Token:</span>
+                        <div className="text-lg font-bold text-white font-mono mt-0.5">
+                          {formatINR(projectedNav)}
+                        </div>
+                      </div>
+                      <div>
+                        <span className="text-[11px] text-[var(--text-secondary)]">Valuation Change:</span>
+                        <div 
+                          className="text-lg font-bold font-mono mt-0.5"
+                          style={{ color: appreciation >= 0 ? 'var(--green)' : 'var(--red)' }}
+                        >
+                          {appreciation >= 0 ? '+' : ''}{appreciation.toFixed(2)}%
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="uppercase-label block mb-2 text-[10px]">Valuation Source</label>
+                  <select 
+                    value={valuationSource} 
+                    onChange={e => setValuationSource(e.target.value)}
+                    className="ownly-input text-xs"
+                  >
+                    <option value="Quarterly Appraisal">Quarterly Appraisal</option>
+                    <option value="Annual Revaluation">Annual Revaluation</option>
+                    <option value="Independent Market Audit">Independent Market Audit</option>
+                    <option value="Algorithmic Index Adjustment">Algorithmic Index Adjustment</option>
+                    <option value="Manual Administrator Update">Manual Administrator Update</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="uppercase-label block mb-2 text-[10px]">Appraiser / Reference Note</label>
+                  <input
+                    type="text"
+                    value={valuationNotes}
+                    onChange={e => setValuationNotes(e.target.value)}
+                    placeholder="e.g. Knight Frank Q2 Valuation Report"
+                    className="ownly-input text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => { setValuationModalProp(null); setValuationSuccess(null); setValuationError(null); }}
+                  className="btn-outline flex-1 justify-center !py-3 text-sm"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={valuationLoading || !newValuationInput || Number(newValuationInput) <= 0}
+                  className="btn-gold flex-1 justify-center !py-3 text-sm font-semibold"
+                >
+                  {valuationLoading ? 'Updating Valuation...' : 'Confirm Valuation Update'}
+                </button>
+              </div>
+            </form>
+
+            {/* Valuation History Section */}
+            <div className="mt-8 pt-6 border-t border-[var(--border-card)]">
+              <div className="flex items-center gap-2 mb-4">
+                <History size={15} className="text-[var(--gold)]" />
+                <h4 className="font-heading font-semibold text-sm text-white">Valuation Audit Trail</h4>
+              </div>
+
+              {historyLoading ? (
+                <div className="text-xs text-[var(--text-secondary)] py-4 text-center">Loading audit history...</div>
+              ) : valuationHistory.length === 0 ? (
+                <div className="text-xs text-[var(--text-secondary)] py-4 text-center">
+                  No previous valuation revisions recorded for this property.
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                  {valuationHistory.map((item) => (
+                    <div 
+                      key={item.id} 
+                      className="p-3 rounded-lg bg-[var(--bg-input)] border border-[var(--border-card)] text-xs flex justify-between items-center gap-3"
+                    >
+                      <div>
+                        <div className="text-white font-medium flex items-center gap-2">
+                          <span>{formatINR(Number(item.new_valuation))}</span>
+                          <span className="text-[10px] text-[var(--text-secondary)]">
+                            (NAV: {formatINR(Number(item.new_nav || 0))})
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-[var(--text-secondary)] mt-0.5">
+                          {item.source} {item.notes ? `· "${item.notes}"` : ''} · by {item.admin_fname ? `${item.admin_fname} ${item.admin_lname}` : 'Admin'}
+                        </div>
+                      </div>
+                      <div className="text-[10px] text-[var(--text-muted)] text-right font-mono shrink-0">
+                        {new Date(item.created_at).toLocaleDateString()}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>
